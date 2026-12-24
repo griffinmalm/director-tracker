@@ -106,6 +106,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
     <label><input id="shorts" type="checkbox"> Count shorts</label>
     <label><input id="docs" type="checkbox"> Count documentaries</label>
     <label><input id="tv" type="checkbox"> Count TV movies</label>
+    <label><input id="mini" type="checkbox"> Count miniseries</label>
   </div>
   <div id="list"></div>
   <p style="margin-top:16px"><button id="more" hidden>Show more</button></p>
@@ -121,7 +122,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 'use strict';
 const $ = id => document.getElementById(id);
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
-const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 2, MATCH_VERSION = 2;
+const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 3;
 // Raise DIR_VERSION to make browsers reload saved filmographies, MATCH_VERSION to retry missing or uncertain matches.
 
 function h(tag, props = {}, ...kids) {
@@ -231,6 +232,22 @@ async function movieRecord(id, status) {
   const ds = new Map((m.credits?.crew || []).filter(c => c.job === 'Director').map(c => [c.id, {id: c.id, name: c.name}]));
   return {id: m.id, title: m.title, year: yr(m.release_date), directors: [...ds.values()], status};
 }
+// Miniseries ids get a "t" in front, because TMDB numbers films and TV separately.
+async function seriesRecord(id, status) {
+  const m = await tmdb('/tv/' + id, {append_to_response: 'aggregate_credits'});
+  if (!m || m.type !== 'Miniseries') return null;
+  const crew = (m.aggregate_credits?.crew || []).filter(c => c.jobs.some(j => j.job === 'Director'));
+  return {id: 't' + m.id, title: m.name, year: yr(m.first_air_date), directors: crew.map(c => ({id: c.id, name: c.name})), status};
+}
+const seriesTypes = new Map();
+function isMiniseries(id) {
+  if (!seriesTypes.has(id)) {
+    const p = tmdb('/tv/' + id).then(m => m?.type === 'Miniseries');
+    p.catch(() => seriesTypes.delete(id));
+    seriesTypes.set(id, p);
+  }
+  return seriesTypes.get(id);
+}
 async function matchFilm(f) {
   const want = norm(f.name);
   const exact = m => norm(m.title) === want || norm(m.original_title) === want;
@@ -265,12 +282,24 @@ async function matchFilm(f) {
       status = 'check';
     }
   }
+  // Letterboxd includes some miniseries, which TMDB files under TV.
+  const weak = !pick || !exact(pick) || gap(pick) > 1;
+  if (weak || (pick.vote_count || 0) < 200) {
+    const tv = ((await tmdb('/search/tv', {query: f.name}))?.results || [])
+      .filter(m => (norm(m.name) === want || norm(m.original_name) === want) && (!f.year || Math.abs(yr(m.first_air_date) - f.year) <= 1)).sort(votes);
+    for (const m of tv.slice(0, 3)) {
+      if (!weak && (m.vote_count || 0) < 10 * Math.max(1, pick.vote_count || 0)) break;
+      const rec = await seriesRecord(m.id, 'ok');
+      if (rec) return {...rec, v: MATCH_VERSION};
+    }
+  }
+  if (pick && !exact(pick)) status = 'guess'; // different title: not counted until confirmed
   return {...(pick && await movieRecord(pick.id, status) || {status: 'none', directors: []}), v: MATCH_VERSION};
 }
 async function loadDirector(id) {
   const old = mem.dir.get(id);
   if (old?.v === DIR_VERSION && Date.now() - old.at < 30 * DAY) return old;
-  const p = await tmdb('/person/' + id, {append_to_response: 'movie_credits'});
+  const p = await tmdb('/person/' + id, {append_to_response: 'movie_credits,tv_credits'});
   if (!p) return null;
   const films = new Map();
   for (const c of p.movie_credits?.crew || []) if (c.job === 'Director')
@@ -283,6 +312,13 @@ async function loadDirector(id) {
       f.runtime = known.get(f.id) || (await tmdb('/movie/' + f.id))?.runtime || 0;
       f.short = f.runtime > 0 && f.runtime <= SHORT_MAX;
     }
+  }));
+  const titles = new Set([...films.values()].map(f => norm(f.title)));
+  const shows = new Map((p.tv_credits?.crew || []).filter(c => c.job === 'Director' && c.first_air_date).map(c => [c.id, c]));
+  const showQueue = [...shows.values()].filter(c => !titles.has(norm(c.name))); // same title as a film: usually a recut of it
+  await Promise.all([1, 2, 3].map(async () => {
+    for (let c; c = showQueue.shift();) if (await isMiniseries(c.id))
+      films.set('t' + c.id, {id: 't' + c.id, title: c.name, date: c.first_air_date, genres: c.genre_ids || [], poster: c.poster_path, short: false, series: true});
   }));
   const d = {v: DIR_VERSION, id, name: p.name, photo: p.profile_path, films: [...films.values()], at: Date.now()};
   put('dir', id, d);
@@ -340,12 +376,13 @@ const open = new Set();
 const dirs = () => demo ? demoDirs : mem.dir;
 function watchedIds() {
   if (demo) return demoSeen;
-  return new Set(films.map(f => mem.match.get(f.key)?.id).filter(Boolean));
+  return new Set(films.map(f => mem.match.get(f.key)).filter(m => m?.id && m.status !== 'guess').map(m => m.id));
 }
+const myDirectorIds = () => films.map(f => mem.match.get(f.key)).filter(m => m && m.status !== 'guess').flatMap(m => m.directors.map(d => d.id));
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
   const counted = d.films.filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
-    ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)))
+    ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)) && ($('mini').checked || !f.series))
     .sort((a, b) => a.date < b.date ? -1 : 1);
   const have = counted.filter(f => seen.has(f.id));
   return {d, counted, have, left: counted.filter(f => !seen.has(f.id)), pct: counted.length ? have.length / counted.length : 0};
@@ -358,11 +395,11 @@ async function run() {
   try {
     const todo = films.filter(f => {
       const m = mem.match.get(f.key);
-      return !m || (m.v !== MATCH_VERSION && (m.status === 'none' || m.status === 'check'));
+      return !m || (m.v !== MATCH_VERSION && ['none', 'check', 'guess'].includes(m.status));
     });
     const t1 = step('Matching films'); t1(0, todo.length);
     failed += await pool(todo, async f => put('match', f.key, await matchFilm(f)), t1);
-    const ids = [...new Set(films.flatMap(f => (mem.match.get(f.key)?.directors || []).map(d => d.id)))];
+    const ids = [...new Set(myDirectorIds())];
     const t2 = step('Loading filmographies'); t2(0, ids.length);
     failed += await pool(ids, loadDirector, t2);
   } catch (e) {
@@ -387,7 +424,7 @@ function filmCard(f) {
   const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
-  return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4))));
+  return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : ''))));
 }
 function dirRow(s, prefix) {
   const {d, counted, have, left} = s, id = prefix + d.id;
@@ -407,14 +444,14 @@ function dirRow(s, prefix) {
   const btn = h('button', {'aria-expanded': String(open.has(id)), onclick: () => {
     open.has(id) ? open.delete(id) : open.add(id);
     fill(); box.hidden = !open.has(id); btn.setAttribute('aria-expanded', String(!box.hidden));
-  }}, face(d), h('div', {}, h('div', {className: 'name'}, d.name), h('div', {className: 'dim small'}, `${have.length} of ${n} ${n === 1 ? 'film' : 'films'}`), ticks), h('div', {className: 'pct'}, pctText(s)));
+  }}, face(d), h('div', {}, h('div', {className: 'name'}, d.name), h('div', {className: 'dim small'}, `${have.length} of ${n} ${counted.some(f => f.series) ? 'titles' : n === 1 ? 'film' : 'films'}`), ticks), h('div', {className: 'pct'}, pctText(s)));
   return h('div', {className: 'dir'}, btn, box);
 }
 
 let looked = null;
 function render() {
   const seen = watchedIds(), min = Math.max(1, +$('min').value || 1);
-  const mine = demo ? new Set(demoDirs.keys()) : new Set(films.flatMap(f => (mem.match.get(f.key)?.directors || []).map(d => d.id)));
+  const mine = demo ? new Set(demoDirs.keys()) : new Set(myDirectorIds());
   let all = [...mine].map(id => dirs().get(id)).filter(Boolean).map(d => score(d, seen)).filter(s => s.have.length && s.counted.length >= min);
   const done = all.filter(s => s.pct === 1).length;
   $('summary').textContent = (demo ? 'Sample data. ' : '') + `${(demo ? seen.size : films.length).toLocaleString()} films watched. ${done} of ${all.length.toLocaleString()} directors with ${min}+ films finished.`;
@@ -429,22 +466,22 @@ function render() {
   renderFixes();
 }
 function renderFixes() {
-  const bad = demo ? [] : films.filter(f => ['none', 'check'].includes(mem.match.get(f.key)?.status));
+  const bad = demo ? [] : films.filter(f => ['none', 'check', 'guess'].includes(mem.match.get(f.key)?.status));
   $('fixes').hidden = !bad.length;
   $('fixes').firstElementChild.textContent = `${bad.length} ${bad.length === 1 ? 'film needs' : 'films need'} checking`;
   $('fixes').lastElementChild.replaceChildren(
-    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Ignore anything that's really a TV series."),
+    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Links to miniseries work too. Ignore other TV series."),
     ...bad.map(f => {
       const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
       const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
       const save = async rec => { put('match', f.key, rec); for (const d of rec.directors) await loadDirector(d.id); render(); };
       const title = /^https:\/\/(boxd\.it|letterboxd\.com)\//.test(f.uri) ? h('a', {href: f.uri, target: '_blank', rel: 'noopener'}, f.name) : f.name;
-      return h('div', {className: 'fix'}, h('div', {}, title, ` (${f.year || 'no year'}) `, h('span', {className: 'dim'}, m.id ? `matched to ${m.title} (${m.year}), ${m.directors.map(d => d.name).join(', ') || 'no director listed'}` : 'no match')),
+      return h('div', {className: 'fix'}, h('div', {}, title, ` (${f.year || 'no year'}) `, h('span', {className: 'dim'}, m.id ? `${m.status === 'guess' ? 'possible match, not counted' : 'matched'}${m.status === 'guess' ? ': ' : ' to '}${m.title} (${m.year}), ${m.directors.map(d => d.name).join(', ') || 'no director listed'}` : 'no match')),
         h('form', {className: 'row', style: 'margin-top:6px', onsubmit: async e => {
           e.preventDefault();
-          const id = (inp.value.match(/movie\/(\d+)/) || inp.value.trim().match(/^(\d+)$/) || [])[1];
-          if (!id) return msg.textContent = "That isn't a TMDB movie link.";
-          try { const r = await movieRecord(id, 'ok'); if (!r) return msg.textContent = 'TMDB has no film at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
+          const id = (inp.value.match(/(?:movie|tv)\/(\d+)/) || inp.value.trim().match(/^(\d+)$/) || [])[1];
+          if (!id) return msg.textContent = "That isn't a TMDB film or TV link.";
+          try { const tv = /\/tv\//.test(inp.value), r = await (tv ? seriesRecord : movieRecord)(id, 'ok'); if (!r) return msg.textContent = tv ? "TMDB doesn't list that as a miniseries." : 'TMDB has no film at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
         }}, inp, h('button', {}, 'Use this film'), m.id && h('button', {type: 'button', onclick: () => save({...m, status: 'ok'})}, 'Match is right'),
           h('button', {type: 'button', onclick: () => save({status: 'ignored', directors: []})}, 'Ignore')), msg);
     }));
@@ -511,7 +548,7 @@ drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); takeFile
 $('again').onclick = () => { if (key) $('keymsg').textContent = 'A key is already saved.'; view('setup'); };
 $('retry').onclick = run;
 $('more').onclick = () => { shown += 50; render(); };
-for (const id of ['sort', 'min', 'unfinished', 'shorts', 'docs', 'tv']) $(id).addEventListener('input', () => { shown = 50; render(); });
+for (const id of ['sort', 'min', 'unfinished', 'shorts', 'docs', 'tv', 'mini']) $(id).addEventListener('input', () => { shown = 50; render(); });
 
 /* ---------- sample data: * = seen, d = documentary, s = short ---------- */
 const SAMPLE = {
