@@ -283,14 +283,20 @@ async function pool(items, fn, tick) {
 }
 
 /* ---------- films that never count, for everyone ----------
-   For lost films, alternate cuts and so on. Write the director, title and year as the app shows them:
-     'Director Name': ['Film Title (1926)', 'Another Film (1930)'],
+   For lost films, alternate cuts and so on. Write the director and title as the app shows them.
+   Add the year only if the director has two films with the same title:
+     'Director Name': ['Film Title', 'Another Film (1930)'],
 */
 const DONT_COUNT = {
+  'Christopher Nolan': ['Larceny'],
+  'John Wilson': ['Jingle Berry'],
+  'Martin Scorsese': ['Vesuvius VI'],
+  'Paul Thomas Anderson': ['Flagpole Special'],
+  'Sofia Coppola': ['Bed, Bath and Beyond'],
 };
 const skipKey = (director, film) => norm(director) + '|' + norm(film);
 const skip = new Set(Object.entries(DONT_COUNT).flatMap(([d, list]) => list.map(f => skipKey(d, f))));
-const skipped = (d, f) => skip.has(skipKey(d.name, `${f.title} (${f.date.slice(0, 4)})`));
+const skipped = (d, f) => skip.has(skipKey(d.name, f.title)) || skip.has(skipKey(d.name, `${f.title} (${f.date.slice(0, 4)})`));
 
 /* ---------- state and scoring ---------- */
 let films = [], demo = false, demoDirs = null, demoSeen = null, failed = 0, shown = 50;
