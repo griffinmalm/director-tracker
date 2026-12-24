@@ -298,6 +298,22 @@ const LOST_FILMS = {
   'Paul Thomas Anderson': ['Flagpole Special'],
   'Sofia Coppola': ['Bed, Bath and Beyond'],
 };
+
+/* ---------- Letterboxd pages ----------
+   The address is made from the director's name. When several people share a name, Letterboxd adds
+   a number, so list those here: TMDB person id, then the end of the Letterboxd address. */
+const LETTERBOXD_PAGES = {
+  72757: 'steve-mcqueen-1', // 12 Years a Slave
+  1564819: 'john-wilson-7', // How To with John Wilson
+  209496: 'john-wilson-6', // the animator
+};
+const FOLD = {ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th'};
+function letterboxdUrl(d) {
+  const slug = LETTERBOXD_PAGES[d.id] || d.name.toLowerCase().normalize('NFKD').replace(/[øłđðıßæœþ]/g, c => FOLD[c])
+    .replace(/[\u0300-\u036f.'’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return slug && `https://letterboxd.com/director/${slug}/`;
+}
+
 const lostKey = (director, film) => norm(director) + '|' + norm(film);
 const lostFilms = new Set(Object.entries(LOST_FILMS).flatMap(([d, list]) => list.map(f => lostKey(d, f))));
 const isLost = (d, f) => lostFilms.has(lostKey(d.name, f.title)) || lostFilms.has(lostKey(d.name, `${f.title} (${f.date.slice(0, 4)})`));
@@ -363,8 +379,10 @@ function dirRow(s, prefix) {
   const fill = () => {
     if (box.childElementCount) return;
     const group = (t, a) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(filmCard))] : [];
+    const url = letterboxdUrl(d);
+    if (url) box.append(h('a', {className: 'small', href: url, target: '_blank', rel: 'noopener'}, `${d.name} on Letterboxd`));
     box.append(...group('Left to watch', left), ...group('Seen', have), ...group('Lost films, not counted', d.films.filter(f => isLost(d, f))));
-    if (!box.childElementCount) box.append(h('p', {className: 'dim'}, 'No films by this director match your filters.'));
+    if (!box.querySelector('.films')) box.append(h('p', {className: 'dim', style: 'margin-top:12px'}, 'No films by this director match your filters.'));
   };
   if (open.has(id)) fill();
   const btn = h('button', {'aria-expanded': String(open.has(id)), onclick: () => {
