@@ -44,6 +44,8 @@ progress{width:100%;height:10px;accent-color:var(--on)}
 .ticks{display:flex;gap:2px;height:8px;margin-top:6px}
 .ticks i{flex:1;background:var(--off);border-radius:1px}.ticks i.on{background:var(--on)}
 .ticks.solid{background:var(--off);gap:0}.ticks.solid i{flex:none}
+h4{font-size:15px;margin:14px 0 8px}
+.more{margin-top:14px;font-size:15px}.more .films{margin-top:10px}
 .films{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px;padding-bottom:4px}
 .film{font-size:13px;line-height:1.35;min-width:0}
 .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--off);margin-bottom:5px}
@@ -392,11 +394,12 @@ const myDirectorIds = () => films.map(f => mem.match.get(f.key)).filter(m => m &
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
   const extra = mySeries.filter(m => m.directors.some(x => x.id === d.id) && !d.films.some(f => f.id === m.id));
-  const counted = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
-    ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)) && ($('mini').checked || !f.series))
+  const released = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)))
     .sort((a, b) => a.date < b.date ? -1 : 1);
+  const counted = released.filter(f => ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)) && ($('mini').checked || !f.series));
+  const uncounted = released.filter(f => !counted.includes(f) && !seen.has(f.id));
   const have = counted.filter(f => seen.has(f.id));
-  return {d, counted, have, left: counted.filter(f => !seen.has(f.id)), pct: counted.length ? have.length / counted.length : 0};
+  return {d, counted, have, uncounted, left: counted.filter(f => !seen.has(f.id)), pct: counted.length ? have.length / counted.length : 0};
 }
 
 async function run() {
@@ -437,8 +440,22 @@ function filmCard(f) {
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
   return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : ''))));
 }
+// Each film goes in one group. A short documentary is grouped with the shorts.
+const KINDS = ['Features', 'Shorts', 'Documentaries', 'TV movies', 'Miniseries'];
+const kind = f => f.series ? 'Miniseries' : f.short ? 'Shorts' : f.genres.includes(DOC) ? 'Documentaries' : f.genres.includes(TVM) ? 'TV movies' : 'Features';
+function leftToWatch(left, uncounted) {
+  const cards = a => h('div', {className: 'films'}, a.map(filmCard)), of = (a, k) => a.filter(f => kind(f) === k);
+  const out = KINDS.flatMap(k => {
+    const a = of(left, k);
+    return a.length ? [h('h4', {}, `${k} (${a.length})`), cards(a)] : [];
+  }).concat(KINDS.flatMap(k => {
+    const a = of(uncounted, k);
+    return a.length ? [h('details', {className: 'more'}, h('summary', {}, `${k} (${a.length})`, h('span', {className: 'dim'}, ', not in your percentage')), cards(a))] : [];
+  }));
+  return out.length ? [h('h3', {}, 'Left to watch'), ...out] : [];
+}
 function dirRow(s, prefix) {
-  const {d, counted, have, left} = s, id = prefix + d.id;
+  const {d, counted, have, left, uncounted} = s, id = prefix + d.id;
   const n = counted.length;
   const ticks = n > 60 ? h('div', {className: 'ticks solid'}, h('i', {className: 'on', style: `width:${s.pct * 100}%`}))
     : h('div', {className: 'ticks'}, counted.map(f => h('i', {className: have.includes(f) ? 'on' : ''})));
@@ -448,7 +465,7 @@ function dirRow(s, prefix) {
     const group = (t, a) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(filmCard))] : [];
     const url = letterboxdUrl(d);
     if (url) box.append(h('a', {className: 'small', href: url, target: '_blank', rel: 'noopener'}, `${d.name} on Letterboxd`));
-    box.append(...group('Left to watch', left), ...group('Seen', have), ...group('Lost films, not counted', d.films.filter(f => isLost(d, f))));
+    box.append(...leftToWatch(left, uncounted), ...group('Seen', have), ...group('Lost films, not counted', d.films.filter(f => isLost(d, f))));
     if (!box.querySelector('.films')) box.append(h('p', {className: 'dim', style: 'margin-top:12px'}, 'No films by this director match your filters.'));
   };
   if (open.has(id)) fill();
