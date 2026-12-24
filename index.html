@@ -122,7 +122,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 'use strict';
 const $ = id => document.getElementById(id);
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
-const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 3;
+const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 4;
 // Raise DIR_VERSION to make browsers reload saved filmographies, MATCH_VERSION to retry missing or uncertain matches.
 
 function h(tag, props = {}, ...kids) {
@@ -233,11 +233,19 @@ async function movieRecord(id, status) {
   return {id: m.id, title: m.title, year: yr(m.release_date), directors: [...ds.values()], status};
 }
 // Miniseries ids get a "t" in front, because TMDB numbers films and TV separately.
-async function seriesRecord(id, status) {
+// Other shows need a season (Letterboxd lists Beef's first season, though TMDB calls Beef an ongoing series).
+async function seriesRecord(id, status, {year = 0, season = 0, miniOnly = false} = {}) {
   const m = await tmdb('/tv/' + id, {append_to_response: 'aggregate_credits'});
-  if (!m || m.type !== 'Miniseries') return null;
-  const crew = (m.aggregate_credits?.crew || []).filter(c => c.jobs.some(j => j.job === 'Director'));
-  return {id: 't' + m.id, title: m.name, year: yr(m.first_air_date), directors: crew.map(c => ({id: c.id, name: c.name})), status};
+  if (!m || (miniOnly && m.type !== 'Miniseries')) return null;
+  const rec = (key, title, date, poster, crew) => ({id: key, title, year: yr(date), status, series: true, date: date || '', poster,
+    genres: (m.genres || []).map(g => g.id), directors: [...new Map(crew.map(c => [c.id, {id: c.id, name: c.name}])).values()]});
+  if (m.type === 'Miniseries' && !season)
+    return rec('t' + m.id, m.name, m.first_air_date, m.poster_path, (m.aggregate_credits?.crew || []).filter(c => c.jobs.some(j => j.job === 'Director')));
+  const n = season || (m.seasons || []).find(x => x.season_number > 0 && yr(x.air_date) === year)?.season_number || 1;
+  const sn = await tmdb(`/tv/${id}/season/${n}`);
+  if (!sn) return null;
+  return rec(`t${m.id}s${n}`, n > 1 ? `${m.name}: ${sn.name}` : m.name, sn.air_date, sn.poster_path || m.poster_path,
+    (sn.episodes || []).flatMap(e => e.crew || []).filter(c => c.job === 'Director'));
 }
 const seriesTypes = new Map();
 function isMiniseries(id) {
@@ -259,7 +267,7 @@ async function matchFilm(f) {
   const votes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0);
   const releasedThen = async m => ((await tmdb(`/movie/${m.id}/release_dates`))?.results || [])
     .some(c => c.release_dates.some(d => yr(d.release_date) === f.year));
-  let pick, status = 'ok';
+  let pick, status = 'ok', confirmed = false;
   for (const g of [0, 1]) {
     const c = res.filter(m => exact(m) && gap(m) === g).sort(votes);
     if (c.length) {
@@ -276,7 +284,7 @@ async function matchFilm(f) {
   if (!pick) {
     // Letterboxd and TMDB can disagree on the year (festival premiere or later release), so look at every release date.
     const same = res.filter(exact).sort(votes).slice(0, 5);
-    for (const m of same) if (await releasedThen(m)) { pick = m; break; }
+    for (const m of same) if (await releasedThen(m)) { pick = m; confirmed = true; break; }
     if (!pick) {
       pick = same.filter(m => gap(m) <= 10).sort((a, b) => gap(a) - gap(b))[0] || res.find(m => gap(m) <= 1);
       status = 'check';
@@ -289,11 +297,11 @@ async function matchFilm(f) {
       .filter(m => (norm(m.name) === want || norm(m.original_name) === want) && (!f.year || Math.abs(yr(m.first_air_date) - f.year) <= 1)).sort(votes);
     for (const m of tv.slice(0, 3)) {
       if (!weak && (m.vote_count || 0) < 10 * Math.max(1, pick.vote_count || 0)) break;
-      const rec = await seriesRecord(m.id, 'ok');
+      const rec = await seriesRecord(m.id, 'ok', {year: f.year, miniOnly: !weak || confirmed});
       if (rec) return {...rec, v: MATCH_VERSION};
     }
   }
-  if (pick && !exact(pick)) status = 'guess'; // different title: not counted until confirmed
+  if (pick && !confirmed && (!exact(pick) || gap(pick) > 1)) status = 'guess'; // wrong title or year: not counted until confirmed
   return {...(pick && await movieRecord(pick.id, status) || {status: 'none', directors: []}), v: MATCH_VERSION};
 }
 async function loadDirector(id) {
@@ -374,14 +382,17 @@ const isLost = (d, f) => lostFilms.has(lostKey(d.name, f.title)) || lostFilms.ha
 let films = [], demo = false, demoDirs = null, demoSeen = null, failed = 0, shown = 50;
 const open = new Set();
 const dirs = () => demo ? demoDirs : mem.dir;
+let mySeries = []; // series you've logged, which may be missing from a director's saved list
 function watchedIds() {
+  mySeries = demo ? [] : films.map(f => mem.match.get(f.key)).filter(m => m?.series && m.status !== 'guess');
   if (demo) return demoSeen;
   return new Set(films.map(f => mem.match.get(f.key)).filter(m => m?.id && m.status !== 'guess').map(m => m.id));
 }
 const myDirectorIds = () => films.map(f => mem.match.get(f.key)).filter(m => m && m.status !== 'guess').flatMap(m => m.directors.map(d => d.id));
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
-  const counted = d.films.filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
+  const extra = mySeries.filter(m => m.directors.some(x => x.id === d.id) && !d.films.some(f => f.id === m.id));
+  const counted = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
     ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)) && ($('mini').checked || !f.series))
     .sort((a, b) => a.date < b.date ? -1 : 1);
   const have = counted.filter(f => seen.has(f.id));
@@ -470,7 +481,7 @@ function renderFixes() {
   $('fixes').hidden = !bad.length;
   $('fixes').firstElementChild.textContent = `${bad.length} ${bad.length === 1 ? 'film needs' : 'films need'} checking`;
   $('fixes').lastElementChild.replaceChildren(
-    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Links to miniseries work too. Ignore other TV series."),
+    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Links to series work too. Ignore anything you don't want counted."),
     ...bad.map(f => {
       const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
       const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
@@ -481,7 +492,8 @@ function renderFixes() {
           e.preventDefault();
           const id = (inp.value.match(/(?:movie|tv)\/(\d+)/) || inp.value.trim().match(/^(\d+)$/) || [])[1];
           if (!id) return msg.textContent = "That isn't a TMDB film or TV link.";
-          try { const tv = /\/tv\//.test(inp.value), r = await (tv ? seriesRecord : movieRecord)(id, 'ok'); if (!r) return msg.textContent = tv ? "TMDB doesn't list that as a miniseries." : 'TMDB has no film at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
+          try { const tv = /\/tv\//.test(inp.value), season = +(inp.value.match(/season\/(\d+)/) || [])[1] || 0,
+            r = await (tv ? seriesRecord(id, 'ok', {year: f.year, season}) : movieRecord(id, 'ok')); if (!r) return msg.textContent = 'TMDB has nothing at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
         }}, inp, h('button', {}, 'Use this film'), m.id && h('button', {type: 'button', onclick: () => save({...m, status: 'ok'})}, 'Match is right'),
           h('button', {type: 'button', onclick: () => save({status: 'ignored', directors: []})}, 'Ignore')), msg);
     }));
