@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Director Tracker</title>
+<style>
+:root{--bg:#f3f4ef;--panel:#fff;--ink:#1c2321;--dim:#5b6662;--line:#d6dad2;--on:#1f7a5c;--off:#d3d9d1;--warn:#9a4a12;--btn:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#141918;--panel:#1c2321;--ink:#eceee8;--dim:#9caaa4;--line:#323c39;--on:#5cc79c;--off:#38433f;--warn:#eda36b;--btn:#10201a}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 4px;letter-spacing:-.02em}
+h2{font-size:19px;margin:36px 0 10px}
+h3{font-size:14px;margin:18px 0 8px;color:var(--dim);font-weight:600}
+p{margin:0 0 12px;max-width:65ch}
+a{color:var(--on)}
+.dim{color:var(--dim)}.small{font-size:14px}.warn{color:var(--warn)}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--line);border-radius:6px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--on)}
+button.main{background:var(--on);border-color:var(--on);color:var(--btn);font-weight:600}
+button.link{border:0;padding:0;color:var(--on);text-decoration:underline}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+input[type=text],input[type=password],input[type=search],input[type=number],select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1 1 240px;min-width:0}
+.step{border-top:1px solid var(--line);padding:18px 0}
+.step h2{margin:0 0 6px}
+#drop{border:2px dashed var(--line);border-radius:8px;padding:24px;text-align:center}
+#drop.over{border-color:var(--on)}
+.filters{border-block:1px solid var(--line);padding:12px 0;margin-bottom:4px;gap:10px 20px}
+.filters label{display:flex;gap:6px;align-items:center}
+.filters input[type=number]{width:64px}
+progress{width:100%;height:10px;accent-color:var(--on)}
+.dir{border-bottom:1px solid var(--line)}
+.dir>button{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;width:100%;border:0;border-radius:0;padding:14px 0;text-align:left;align-items:center}
+.dir>button:hover .name{text-decoration:underline}
+.face{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--off);display:grid;place-items:center;font-size:14px;font-weight:600;overflow:hidden}
+.name{font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.pct{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
+.ticks{display:flex;gap:2px;height:8px;margin-top:6px}
+.ticks i{flex:1;background:var(--off);border-radius:1px}.ticks i.on{background:var(--on)}
+.ticks.solid{background:var(--off);gap:0}.ticks.solid i{flex:none}
+.films{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px;padding-bottom:4px}
+.film{font-size:13px;line-height:1.35;min-width:0}
+.poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--off);margin-bottom:5px}
+.poster.none{display:flex;align-items:flex-end;padding:8px;font-weight:600;overflow:hidden;overflow-wrap:anywhere}
+.film button{font-size:12px}
+.body{padding:0 0 20px}
+.fix{border-bottom:1px solid var(--line);padding:10px 0}
+details>summary{cursor:pointer;font-weight:600}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
+#results{margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Director Tracker</h1>
+<p class="dim">How much of each director's filmography you've seen, from your Letterboxd history.</p>
+
+<section id="setup">
+  <div class="step">
+    <h2>1. Add your TMDB key</h2>
+    <p class="small">Letterboxd's export doesn't say who directed what, so this looks it up on TMDB. Create a free account, then copy your key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">TMDB's API settings</a>. The API Key and the Read Access Token both work.</p>
+    <form id="keyform" class="row">
+      <input id="key" class="grow" type="password" autocomplete="off" aria-label="TMDB key" placeholder="TMDB key">
+      <button>Save key</button>
+    </form>
+    <p id="keymsg" class="small" role="status" style="margin-top:8px"></p>
+  </div>
+  <div class="step">
+    <h2>2. Add your Letterboxd export</h2>
+    <p class="small">On Letterboxd, go to Settings, then Data, then Export your data. Add the ZIP as it is, or just the <code>watched.csv</code> inside it.</p>
+    <div id="drop">
+      <input id="file" type="file" accept=".zip,.csv" hidden>
+      <button id="pick" class="main">Choose file</button>
+      <div class="dim small" style="margin-top:8px">or drop it here</div>
+    </div>
+    <p id="filemsg" class="small" role="status" style="margin-top:8px"></p>
+  </div>
+  <p class="small"><button id="demo" class="link">See it with sample data first</button></p>
+</section>
+
+<section id="work" hidden>
+  <h2 id="worklabel" role="status"></h2>
+  <progress id="bar" max="1" value="0"></progress>
+  <p class="dim small">You can close this page partway. It picks up where it stopped.</p>
+</section>
+
+<section id="app" hidden>
+  <p id="summary"></p>
+  <div id="notice" class="warn small" role="status"></div>
+  <div class="row"><button id="again">Change file or key</button><button id="retry" hidden>Try the failed ones again</button></div>
+
+  <h2><label for="q">Look up a director</label></h2>
+  <form id="lookup" class="row"><input id="q" type="search" class="grow" placeholder="Any director's name" autocomplete="off"><button>Look up</button></form>
+  <div id="results" aria-live="polite"></div>
+
+  <h2>Your directors</h2>
+  <div class="row filters">
+    <label>Sort by <select id="sort"><option value="pct">Percent seen</option><option value="seen">Films seen</option><option value="left">Fewest left</option></select></label>
+    <label>At least <input id="min" type="number" min="1" max="50" value="3"> films made</label>
+    <label><input id="unfinished" type="checkbox"> Hide finished</label>
+    <label><input id="shorts" type="checkbox"> Count shorts</label>
+    <label><input id="docs" type="checkbox"> Count documentaries</label>
+    <label><input id="tv" type="checkbox"> Count TV movies</label>
+  </div>
+  <div id="list"></div>
+  <p style="margin-top:16px"><button id="more" hidden>Show more</button></p>
+  <details id="fixes" hidden style="margin-top:28px"><summary></summary><div></div></details>
+</section>
+
+<footer class="dim small">
+  <p>Shorts are films under 40 minutes. When TMDB doesn't list a runtime, the film counts as a feature.</p>
+  <p>Your key, history and results stay in this browser. Film titles and director names are sent to TMDB to look them up. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+</footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
+const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5;
+
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+
+/* ---------- storage: IndexedDB, falling back to memory ---------- */
+const mem = {match: new Map(), dir: new Map(), kv: new Map()};
+let db = null;
+async function openDb() {
+  try {
+    db = await new Promise((ok, no) => {
+      const r = indexedDB.open('director-completion', 1);
+      r.onupgradeneeded = () => Object.keys(mem).forEach(s => r.result.createObjectStore(s));
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+    for (const s of Object.keys(mem)) await new Promise((ok, no) => {
+      const r = db.transaction(s).objectStore(s).openCursor();
+      r.onsuccess = () => { const c = r.result; if (!c) return ok(); mem[s].set(c.key, c.value); c.continue(); };
+      r.onerror = () => no(r.error);
+    });
+  } catch { db = null; }
+}
+function put(store, key, val) {
+  mem[store].set(key, val);
+  if (db) try { db.transaction(store, 'readwrite').objectStore(store).put(val, key); } catch {}
+}
+let key = '';
+try { key = localStorage.getItem('tmdbKey') || ''; } catch {}
+
+/* ---------- reading the export ---------- */
+async function unzipWatched(buf) {
+  const v = new DataView(buf);
+  let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw Error("That file isn't a readable ZIP. Try downloading the export again.");
+  let p = v.getUint32(e + 16, true);
+  for (let n = v.getUint16(e + 10, true); n--;) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl));
+    const at = v.getUint32(p + 42, true);
+    // The export also has deleted/ and orphaned/ folders; only the main file counts.
+    if (/(^|\/)watched\.csv$/.test(name) && !/(deleted|orphaned|__MACOSX)\//.test(name)) {
+      const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+      const data = new Blob([new Uint8Array(buf, start, size)]);
+      if (method === 0) return data.text();
+      return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  throw Error("There's no watched.csv in that ZIP. Make sure it's the Letterboxd data export.");
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function readFilms(text) {
+  const [head = [], ...rows] = parseCsv(text);
+  const n = head.indexOf('Name'), y = head.indexOf('Year'), u = head.indexOf('Letterboxd URI');
+  if (n < 0 || y < 0) throw Error("That CSV doesn't have Name and Year columns. Use watched.csv from the Letterboxd export.");
+  const out = new Map();
+  for (const r of rows) if (r[n]) {
+    const uri = r[u] || '', k = uri || r[n] + '|' + r[y];
+    out.set(k, {key: k, name: r[n], year: +r[y] || 0, uri});
+  }
+  if (!out.size) throw Error('That file has no watched films in it.');
+  return [...out.values()];
+}
+
+/* ---------- TMDB ---------- */
+class KeyError extends Error {}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function tmdb(path, params = {}, k = key) {
+  const url = new URL(API + path), opt = {};
+  for (const [a, b] of Object.entries(params)) url.searchParams.set(a, b);
+  if (k.length > 60) opt.headers = {Authorization: 'Bearer ' + k}; else url.searchParams.set('api_key', k);
+  for (let t = 0; ; t++) {
+    let r;
+    try { r = await fetch(url, opt); } catch { if (t >= 3) throw Error("Couldn't reach TMDB."); await sleep(500 * 2 ** t); continue; }
+    if (r.ok) return r.json();
+    if (r.status === 401) throw new KeyError("TMDB didn't accept that key. Check it and save it again.");
+    if (r.status === 404) return null;
+    if (t >= 5 || (r.status < 500 && r.status !== 429)) throw Error('TMDB returned error ' + r.status + '.');
+    await sleep(Math.max((+r.headers.get('Retry-After') || 0) * 1000, 500 * 2 ** t));
+  }
+}
+const norm = s => { const n = (s || '').normalize('NFKD').toLowerCase().replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, ''); return n || s; };
+const yr = d => +(d || '').slice(0, 4) || 0;
+
+async function movieRecord(id, status) {
+  const m = await tmdb('/movie/' + id, {append_to_response: 'credits'});
+  if (!m) return null;
+  const ds = new Map((m.credits?.crew || []).filter(c => c.job === 'Director').map(c => [c.id, {id: c.id, name: c.name}]));
+  return {id: m.id, title: m.title, year: yr(m.release_date), directors: [...ds.values()], status};
+}
+async function matchFilm(f) {
+  const want = norm(f.name);
+  const exact = m => norm(m.title) === want || norm(m.original_title) === want;
+  const gap = m => f.year ? Math.abs(yr(m.release_date) - f.year) : 0;
+  let res = f.year ? (await tmdb('/search/movie', {query: f.name, primary_release_year: f.year}))?.results || [] : [];
+  if (!res.some(exact)) res = res.concat((await tmdb('/search/movie', {query: f.name}))?.results || []);
+  res = [...new Map(res.map(m => [m.id, m])).values()];
+  const votes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0);
+  let pick, status = 'ok';
+  for (const g of [0, 1]) {
+    const c = res.filter(m => exact(m) && gap(m) === g).sort(votes);
+    if (c.length) {
+      pick = c[0];
+      // Two similarly known films with the same title and year: a person should check.
+      if (c[1] && (c[1].vote_count || 0) * 10 >= (c[0].vote_count || 0)) status = 'check';
+      break;
+    }
+  }
+  if (!pick) { pick = res.find(m => gap(m) <= 1); status = 'check'; }
+  return pick && await movieRecord(pick.id, status) || {status: 'none', directors: []};
+}
+async function loadDirector(id) {
+  const old = mem.dir.get(id);
+  if (old && Date.now() - old.at < 30 * DAY) return old;
+  const p = await tmdb('/person/' + id, {append_to_response: 'movie_credits'});
+  if (!p) return null;
+  const shorts = new Set();
+  for (let page = 1, last = 1; page <= last && page <= 50; page++) {
+    const r = await tmdb('/discover/movie', {with_crew: id, 'with_runtime.gte': 1, 'with_runtime.lte': SHORT_MAX, include_video: true, page});
+    (r?.results || []).forEach(m => shorts.add(m.id));
+    last = r?.total_pages || 1;
+  }
+  const films = new Map();
+  for (const c of p.movie_credits?.crew || []) if (c.job === 'Director')
+    films.set(c.id, {id: c.id, title: c.title, date: c.release_date || '', genres: c.genre_ids || [], video: !!c.video, poster: c.poster_path, short: shorts.has(c.id)});
+  const d = {id, name: p.name, photo: p.profile_path, films: [...films.values()], at: Date.now()};
+  put('dir', id, d);
+  return d;
+}
+async function pool(items, fn, tick) {
+  let i = 0, done = 0, failed = 0, stop = null;
+  await Promise.all(Array.from({length: 8}, async () => {
+    while (i < items.length && !stop) {
+      const it = items[i++];
+      try { await fn(it); } catch (e) { if (e instanceof KeyError) stop = e; else { failed++; console.error(e); } }
+      tick(++done, items.length);
+    }
+  }));
+  if (stop) throw stop;
+  return failed;
+}
+
+/* ---------- state and scoring ---------- */
+let films = [], demo = false, demoDirs = null, demoSeen = null, failed = 0, shown = 50;
+const open = new Set();
+let skip = new Set();
+const dirs = () => demo ? demoDirs : mem.dir;
+function watchedIds() {
+  if (demo) return demoSeen;
+  return new Set(films.map(f => mem.match.get(f.key)?.id).filter(Boolean));
+}
+function score(d, seen) {
+  const today = new Date().toISOString().slice(0, 10);
+  const counted = d.films.filter(f => !skip.has(f.id) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
+    ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)))
+    .sort((a, b) => a.date < b.date ? -1 : 1);
+  const have = counted.filter(f => seen.has(f.id));
+  return {d, counted, have, left: counted.filter(f => !seen.has(f.id)), pct: counted.length ? have.length / counted.length : 0};
+}
+
+async function run() {
+  demo = false; failed = 0;
+  view('work');
+  const step = (label) => (n, t) => { $('worklabel').textContent = `${label}: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = t ? n / t : 1; };
+  try {
+    const todo = films.filter(f => !mem.match.has(f.key));
+    const t1 = step('Matching films'); t1(0, todo.length);
+    failed += await pool(todo, async f => put('match', f.key, await matchFilm(f)), t1);
+    const ids = [...new Set(films.flatMap(f => (mem.match.get(f.key)?.directors || []).map(d => d.id)))];
+    const t2 = step('Loading filmographies'); t2(0, ids.length);
+    failed += await pool(ids, loadDirector, t2);
+  } catch (e) {
+    view('setup'); $('keymsg').textContent = e.message; $('keymsg').className = 'small warn';
+    return;
+  }
+  shown = 50; view('app'); render();
+}
+
+/* ---------- drawing ---------- */
+function view(v) { for (const s of ['setup', 'work', 'app']) $(s).hidden = s !== v; }
+const pctText = s => !s.counted.length ? 'n/a' : (s.pct === 1 ? 100 : Math.min(99, Math.round(s.pct * 100))) + '%';
+
+function face(d) {
+  const initials = () => h('span', {className: 'face'}, d.name.split(/\s+/).map(w => w[0]).slice(0, 2).join(''));
+  if (!d.photo) return initials();
+  const i = h('img', {className: 'face', src: IMG + 'w185' + d.photo, alt: '', loading: 'lazy'});
+  i.onerror = () => i.replaceWith(initials());
+  return i;
+}
+function filmCard(f, off) {
+  const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
+  let p = blank();
+  if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
+  return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4))),
+    h('button', {className: 'link', 'aria-label': (off ? 'Count ' : "Don't count ") + f.title, onclick: () => {
+      off ? skip.delete(f.id) : skip.add(f.id);
+      if (!demo) put('kv', 'skip', [...skip]);
+      render();
+    }}, off ? 'Count it' : "Don't count"));
+}
+function dirRow(s, prefix) {
+  const {d, counted, have, left} = s, id = prefix + d.id;
+  const n = counted.length;
+  const ticks = n > 60 ? h('div', {className: 'ticks solid'}, h('i', {className: 'on', style: `width:${s.pct * 100}%`}))
+    : h('div', {className: 'ticks'}, counted.map(f => h('i', {className: have.includes(f) ? 'on' : ''})));
+  const box = h('div', {className: 'body', hidden: !open.has(id)});
+  const fill = () => {
+    if (box.childElementCount) return;
+    const group = (t, a, off) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(f => filmCard(f, off)))] : [];
+    box.append(...group('Left to watch', left), ...group('Seen', have), ...group("Films you've chosen not to count", d.films.filter(f => skip.has(f.id)), true));
+    if (!box.childElementCount) box.append(h('p', {className: 'dim'}, 'No films by this director match your filters.'));
+  };
+  if (open.has(id)) fill();
+  const btn = h('button', {'aria-expanded': String(open.has(id)), onclick: () => {
+    open.has(id) ? open.delete(id) : open.add(id);
+    fill(); box.hidden = !open.has(id); btn.setAttribute('aria-expanded', String(!box.hidden));
+  }}, face(d), h('div', {}, h('div', {className: 'name'}, d.name), h('div', {className: 'dim small'}, `${have.length} of ${n} ${n === 1 ? 'film' : 'films'}`), ticks), h('div', {className: 'pct'}, pctText(s)));
+  return h('div', {className: 'dir'}, btn, box);
+}
+
+let looked = null;
+function render() {
+  const seen = watchedIds(), min = Math.max(1, +$('min').value || 1);
+  const mine = demo ? new Set(demoDirs.keys()) : new Set(films.flatMap(f => (mem.match.get(f.key)?.directors || []).map(d => d.id)));
+  let all = [...mine].map(id => dirs().get(id)).filter(Boolean).map(d => score(d, seen)).filter(s => s.have.length && s.counted.length >= min);
+  const done = all.filter(s => s.pct === 1).length;
+  $('summary').textContent = (demo ? 'Sample data. ' : '') + `${(demo ? seen.size : films.length).toLocaleString()} films watched. ${done} of ${all.length.toLocaleString()} directors with ${min}+ films finished.`;
+  if ($('unfinished').checked) all = all.filter(s => s.pct < 1);
+  const by = {pct: (a, b) => b.pct - a.pct || b.counted.length - a.counted.length, seen: (a, b) => b.have.length - a.have.length || b.pct - a.pct, left: (a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length}[$('sort').value];
+  all.sort((a, b) => by(a, b) || a.d.name.localeCompare(b.d.name));
+  $('list').replaceChildren(...(all.length ? all.slice(0, shown).map(s => dirRow(s, 'r')) : [h('p', {className: 'dim', style: 'margin-top:16px'}, 'No directors match these filters.')]));
+  $('more').hidden = all.length <= shown;
+  if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
+  $('notice').textContent = failed ? `${failed} lookups failed, so some results are missing or incomplete.` : '';
+  $('retry').hidden = !failed;
+  renderFixes();
+}
+function renderFixes() {
+  const bad = demo ? [] : films.filter(f => ['none', 'check'].includes(mem.match.get(f.key)?.status));
+  $('fixes').hidden = !bad.length;
+  $('fixes').firstElementChild.textContent = `${bad.length} ${bad.length === 1 ? 'film needs' : 'films need'} checking`;
+  $('fixes').lastElementChild.replaceChildren(
+    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Ignore anything that's really a TV series."),
+    ...bad.map(f => {
+      const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
+      const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
+      const save = async rec => { put('match', f.key, rec); for (const d of rec.directors) await loadDirector(d.id); render(); };
+      const title = /^https:\/\/(boxd\.it|letterboxd\.com)\//.test(f.uri) ? h('a', {href: f.uri, target: '_blank', rel: 'noopener'}, f.name) : f.name;
+      return h('div', {className: 'fix'}, h('div', {}, title, ` (${f.year || 'no year'}) `, h('span', {className: 'dim'}, m.id ? `matched to ${m.title} (${m.year}), ${m.directors.map(d => d.name).join(', ') || 'no director listed'}` : 'no match')),
+        h('form', {className: 'row', style: 'margin-top:6px', onsubmit: async e => {
+          e.preventDefault();
+          const id = (inp.value.match(/movie\/(\d+)/) || inp.value.trim().match(/^(\d+)$/) || [])[1];
+          if (!id) return msg.textContent = "That isn't a TMDB movie link.";
+          try { const r = await movieRecord(id, 'ok'); if (!r) return msg.textContent = 'TMDB has no film at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
+        }}, inp, h('button', {}, 'Use this film'), m.id && h('button', {type: 'button', onclick: () => save({...m, status: 'ok'})}, 'Match is right'),
+          h('button', {type: 'button', onclick: () => save({status: 'ignored', directors: []})}, 'Ignore')), msg);
+    }));
+}
+
+/* ---------- lookup ---------- */
+let lookSeq = 0;
+$('lookup').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(), seq = ++lookSeq; if (!q) return;
+  looked = null; $('results').textContent = 'Searching…';
+  try {
+    let found;
+    if (demo) found = [...demoDirs.values()].filter(d => norm(d.name).includes(norm(q)));
+    else found = ((await tmdb('/search/person', {query: q}))?.results || []).sort((a, b) => (b.known_for_department === 'Directing') - (a.known_for_department === 'Directing')).slice(0, 6);
+    if (seq !== lookSeq) return;
+    const choose = async p => {
+      const s = ++lookSeq; $('results').textContent = 'Loading…';
+      try {
+        const d = demo ? p : await loadDirector(p.id);
+        if (s !== lookSeq) return;
+        if (!d || !d.films.length) return $('results').textContent = `TMDB doesn't list ${p.name} as a director of any films.`;
+        looked = d; open.add('q' + d.id); render();
+      } catch (x) { if (s === lookSeq) $('results').textContent = x.message; }
+    };
+    if (!found.length) $('results').textContent = demo ? 'Not in the sample data. With your own data you can look up anyone.' : `No one called “${q}” on TMDB.`;
+    else if (found.length === 1) choose(found[0]);
+    else $('results').replaceChildren(h('div', {className: 'row'}, found.map(p => h('button', {onclick: () => choose(p)}, p.name, p.known_for_department && h('span', {className: 'dim small'}, ' ' + p.known_for_department)))));
+  } catch (x) { if (seq === lookSeq) $('results').textContent = x.message; }
+};
+
+/* ---------- setup ---------- */
+function resetLookup() { looked = null; lookSeq++; open.clear(); $('q').value = ''; $('results').replaceChildren(); }
+function maybeRun() { if (films.length && key) { resetLookup(); skip = new Set(mem.kv.get('skip') || []); run(); } }
+$('keyform').onsubmit = async e => {
+  e.preventDefault();
+  const k = $('key').value.trim(), msg = $('keymsg'); if (!k) return;
+  msg.className = 'small'; msg.textContent = 'Checking…';
+  try {
+    await tmdb('/configuration', {}, k);
+    key = k; try { localStorage.setItem('tmdbKey', k); } catch {}
+    $('key').value = ''; msg.textContent = 'Key saved.'; maybeRun();
+  } catch (x) { msg.className = 'small warn'; msg.textContent = x.message; }
+};
+async function takeFile(file) {
+  const msg = $('filemsg'); if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const zip = buf.byteLength > 4 && new DataView(buf).getUint16(0) === 0x504b;
+    films = readFilms(zip ? await unzipWatched(buf) : new TextDecoder().decode(buf));
+    put('kv', 'films', films);
+    msg.className = 'small'; msg.textContent = `${films.length.toLocaleString()} films found.` + (key ? '' : ' Add your TMDB key above to continue.');
+    maybeRun();
+  } catch (x) { msg.className = 'small warn'; msg.textContent = x.message; }
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { takeFile(e.target.files[0]); e.target.value = ''; };
+const drop = $('drop');
+document.ondragover = e => e.preventDefault();
+document.ondrop = e => e.preventDefault();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); takeFile(e.dataTransfer.files[0]); };
+$('again').onclick = () => { if (key) $('keymsg').textContent = 'A key is already saved.'; view('setup'); };
+$('retry').onclick = run;
+$('more').onclick = () => { shown += 50; render(); };
+for (const id of ['sort', 'min', 'unfinished', 'shorts', 'docs', 'tv']) $(id).addEventListener('input', () => { shown = 50; render(); });
+
+/* ---------- sample data: * = seen, d = documentary, s = short ---------- */
+const SAMPLE = {
+  'Jordan Peele': '*Get Out 2017|*Us 2019|*Nope 2022',
+  'Quentin Tarantino': '*Reservoir Dogs 1992|*Pulp Fiction 1994|*Jackie Brown 1997|*Kill Bill: Vol. 1 2003|*Kill Bill: Vol. 2 2004|Death Proof 2007|*Inglourious Basterds 2009|*Django Unchained 2012|*The Hateful Eight 2015|*Once Upon a Time... in Hollywood 2019',
+  'Greta Gerwig': 'Nights and Weekends 2008|*Lady Bird 2017|*Little Women 2019|*Barbie 2023',
+  'Bong Joon Ho': 'Barking Dogs Never Bite 2000|*Memories of Murder 2003|*The Host 2006|*Mother 2009|*Snowpiercer 2013|Okja 2017|*Parasite 2019|*Mickey 17 2025',
+  'Céline Sciamma': 'Water Lilies 2007|Tomboy 2011|Girlhood 2014|*Portrait of a Lady on Fire 2019|*Petite Maman 2021',
+  'Stanley Kubrick': 's:Day of the Fight 1951|Fear and Desire 1953|Killer\'s Kiss 1955|*The Killing 1956|*Paths of Glory 1957|Spartacus 1960|Lolita 1962|*Dr. Strangelove 1964|*2001: A Space Odyssey 1968|*A Clockwork Orange 1971|*Barry Lyndon 1975|*The Shining 1980|*Full Metal Jacket 1987|*Eyes Wide Shut 1999',
+  'Terrence Malick': '*Badlands 1973|*Days of Heaven 1978|The Thin Red Line 1998|The New World 2005|*The Tree of Life 2011|To the Wonder 2012|Knight of Cups 2015|d:Voyage of Time 2016|Song to Song 2017|A Hidden Life 2019',
+};
+$('demo').onclick = () => {
+  let id = 0; demo = true; failed = 0; demoDirs = new Map(); demoSeen = new Set(); skip = new Set(); resetLookup();
+  Object.entries(SAMPLE).forEach(([name, list], i) => demoDirs.set(i, {id: i, name, films: list.split('|').map(t => {
+    const [, star, , kind, title, y] = t.match(/^(\*?)((\w):)?(.+) (\d{4})$/); id++;
+    if (star) demoSeen.add(id);
+    return {id, title, date: y + '-01-01', genres: kind === 'd' ? [DOC] : [], short: kind === 's'};
+  })}));
+  view('app'); render();
+};
+
+(async () => {
+  await openDb();
+  if (key) $('keymsg').textContent = 'A key is already saved.';
+  films = mem.kv.get('films') || [];
+  maybeRun();
+})();
+</script>
+</body>
+</html>
