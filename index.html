@@ -121,7 +121,8 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 'use strict';
 const $ = id => document.getElementById(id);
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
-const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 2; // raise DIR_VERSION to make browsers reload saved filmographies
+const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 2, MATCH_VERSION = 2;
+// Raise DIR_VERSION to make browsers reload saved filmographies, MATCH_VERSION to retry missing or uncertain matches.
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -235,9 +236,12 @@ async function matchFilm(f) {
   const exact = m => norm(m.title) === want || norm(m.original_title) === want;
   const gap = m => f.year ? Math.abs(yr(m.release_date) - f.year) : 0;
   let res = f.year ? (await tmdb('/search/movie', {query: f.name, primary_release_year: f.year}))?.results || [] : [];
-  if (!res.some(exact)) res = res.concat((await tmdb('/search/movie', {query: f.name}))?.results || []);
+  // An obscure exact match can hide a well-known film TMDB dates a year apart, so search wider for those too.
+  if (!res.some(m => exact(m) && (m.vote_count || 0) >= 200)) res = res.concat((await tmdb('/search/movie', {query: f.name}))?.results || []);
   res = [...new Map(res.map(m => [m.id, m])).values()];
   const votes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0);
+  const releasedThen = async m => ((await tmdb(`/movie/${m.id}/release_dates`))?.results || [])
+    .some(c => c.release_dates.some(d => yr(d.release_date) === f.year));
   let pick, status = 'ok';
   for (const g of [0, 1]) {
     const c = res.filter(m => exact(m) && gap(m) === g).sort(votes);
@@ -248,8 +252,20 @@ async function matchFilm(f) {
       break;
     }
   }
-  if (!pick) { pick = res.find(m => gap(m) <= 1); status = 'check'; }
-  return pick && await movieRecord(pick.id, status) || {status: 'none', directors: []};
+  if (pick && gap(pick) === 0) {
+    const near = res.filter(m => exact(m) && gap(m) === 1).sort(votes)[0];
+    if (near && near.vote_count >= 200 && near.vote_count >= 10 * (pick.vote_count || 0) && await releasedThen(near)) { pick = near; status = 'ok'; }
+  }
+  if (!pick) {
+    // Letterboxd and TMDB can disagree on the year (festival premiere or later release), so look at every release date.
+    const same = res.filter(exact).sort(votes).slice(0, 5);
+    for (const m of same) if (await releasedThen(m)) { pick = m; break; }
+    if (!pick) {
+      pick = same.filter(m => gap(m) <= 10).sort((a, b) => gap(a) - gap(b))[0] || res.find(m => gap(m) <= 1);
+      status = 'check';
+    }
+  }
+  return {...(pick && await movieRecord(pick.id, status) || {status: 'none', directors: []}), v: MATCH_VERSION};
 }
 async function loadDirector(id) {
   const old = mem.dir.get(id);
@@ -340,7 +356,10 @@ async function run() {
   view('work');
   const step = (label) => (n, t) => { $('worklabel').textContent = `${label}: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = t ? n / t : 1; };
   try {
-    const todo = films.filter(f => !mem.match.has(f.key));
+    const todo = films.filter(f => {
+      const m = mem.match.get(f.key);
+      return !m || (m.v !== MATCH_VERSION && (m.status === 'none' || m.status === 'check'));
+    });
     const t1 = step('Matching films'); t1(0, todo.length);
     failed += await pool(todo, async f => put('match', f.key, await matchFilm(f)), t1);
     const ids = [...new Set(films.flatMap(f => (mem.match.get(f.key)?.directors || []).map(d => d.id)))];
