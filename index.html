@@ -48,7 +48,6 @@ progress{width:100%;height:10px;accent-color:var(--on)}
 .film{font-size:13px;line-height:1.35;min-width:0}
 .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--off);margin-bottom:5px}
 .poster.none{display:flex;align-items:flex-end;padding:8px;font-weight:600;overflow:hidden;overflow-wrap:anywhere}
-.film button{font-size:12px}
 .body{padding:0 0 20px}
 .fix{border-bottom:1px solid var(--line);padding:10px 0}
 details>summary{cursor:pointer;font-weight:600}
@@ -283,10 +282,19 @@ async function pool(items, fn, tick) {
   return failed;
 }
 
+/* ---------- films that never count, for everyone ----------
+   For lost films, alternate cuts and so on. Write the director, title and year as the app shows them:
+     'Director Name': ['Film Title (1926)', 'Another Film (1930)'],
+*/
+const DONT_COUNT = {
+};
+const skipKey = (director, film) => norm(director) + '|' + norm(film);
+const skip = new Set(Object.entries(DONT_COUNT).flatMap(([d, list]) => list.map(f => skipKey(d, f))));
+const skipped = (d, f) => skip.has(skipKey(d.name, `${f.title} (${f.date.slice(0, 4)})`));
+
 /* ---------- state and scoring ---------- */
 let films = [], demo = false, demoDirs = null, demoSeen = null, failed = 0, shown = 50;
 const open = new Set();
-let skip = new Set();
 const dirs = () => demo ? demoDirs : mem.dir;
 function watchedIds() {
   if (demo) return demoSeen;
@@ -294,7 +302,7 @@ function watchedIds() {
 }
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
-  const counted = d.films.filter(f => !skip.has(f.id) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
+  const counted = d.films.filter(f => !skipped(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)) &&
     ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)))
     .sort((a, b) => a.date < b.date ? -1 : 1);
   const have = counted.filter(f => seen.has(f.id));
@@ -330,16 +338,11 @@ function face(d) {
   i.onerror = () => i.replaceWith(initials());
   return i;
 }
-function filmCard(f, off) {
+function filmCard(f) {
   const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
-  return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4))),
-    h('button', {className: 'link', 'aria-label': (off ? 'Count ' : "Don't count ") + f.title, onclick: () => {
-      off ? skip.delete(f.id) : skip.add(f.id);
-      if (!demo) put('kv', 'skip', [...skip]);
-      render();
-    }}, off ? 'Count it' : "Don't count"));
+  return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4))));
 }
 function dirRow(s, prefix) {
   const {d, counted, have, left} = s, id = prefix + d.id;
@@ -349,8 +352,8 @@ function dirRow(s, prefix) {
   const box = h('div', {className: 'body', hidden: !open.has(id)});
   const fill = () => {
     if (box.childElementCount) return;
-    const group = (t, a, off) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(f => filmCard(f, off)))] : [];
-    box.append(...group('Left to watch', left), ...group('Seen', have), ...group("Films you've chosen not to count", d.films.filter(f => skip.has(f.id)), true));
+    const group = (t, a) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(filmCard))] : [];
+    box.append(...group('Left to watch', left), ...group('Seen', have), ...group('Not counted', d.films.filter(f => skipped(d, f))));
     if (!box.childElementCount) box.append(h('p', {className: 'dim'}, 'No films by this director match your filters.'));
   };
   if (open.has(id)) fill();
@@ -428,7 +431,7 @@ $('lookup').onsubmit = async e => {
 
 /* ---------- setup ---------- */
 function resetLookup() { looked = null; lookSeq++; open.clear(); $('q').value = ''; $('results').replaceChildren(); }
-function maybeRun() { if (films.length && key) { resetLookup(); skip = new Set(mem.kv.get('skip') || []); run(); } }
+function maybeRun() { if (films.length && key) { resetLookup(); run(); } }
 $('keyform').onsubmit = async e => {
   e.preventDefault();
   const k = $('key').value.trim(), msg = $('keymsg'); if (!k) return;
@@ -474,7 +477,7 @@ const SAMPLE = {
   'Terrence Malick': '*Badlands 1973|*Days of Heaven 1978|The Thin Red Line 1998|The New World 2005|*The Tree of Life 2011|To the Wonder 2012|Knight of Cups 2015|d:Voyage of Time 2016|Song to Song 2017|A Hidden Life 2019',
 };
 $('demo').onclick = () => {
-  let id = 0; demo = true; failed = 0; demoDirs = new Map(); demoSeen = new Set(); skip = new Set(); resetLookup();
+  let id = 0; demo = true; failed = 0; demoDirs = new Map(); demoSeen = new Set(); resetLookup();
   Object.entries(SAMPLE).forEach(([name, list], i) => demoDirs.set(i, {id: i, name, films: list.split('|').map(t => {
     const [, star, , kind, title, y] = t.match(/^(\*?)((\w):)?(.+) (\d{4})$/); id++;
     if (star) demoSeen.add(id);
