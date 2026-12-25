@@ -125,6 +125,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
     <label>Sort by <select id="sort"><option value="seen">Films seen</option><option value="pct">Percent seen</option><option value="left">Fewest left</option></select></label>
     <label>At least <input id="min" type="number" min="1" max="50" value="3"> films made</label>
     <button id="hidedone">Hide completed</button>
+    <button id="onlyfeatures">Features only</button>
     <label><input id="shorts" type="checkbox" checked> Count shorts</label>
     <label><input id="docs" type="checkbox" checked> Count documentaries</label>
     <label><input id="tv" type="checkbox" checked> Count TV movies</label>
@@ -651,6 +652,7 @@ function render() {
   $('diarybox').textContent = demo ? '' : diaryNote;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
   $('retry').hidden = !failed;
+  $('onlyfeatures').textContent = TYPE_BOXES.some(id => $(id).checked) ? 'Features only' : 'Count everything';
   renderFixes(); renderSaving();
 }
 function renderFixes() {
@@ -747,8 +749,14 @@ $('again').onclick = () => { $('user').value = username(); $('usermsg').textCont
 $('retry').onclick = run;
 
 $('hidedone').onclick = () => { hideDone = !hideDone; shown = 50; render(); };
+const TYPE_BOXES = ['shorts', 'docs', 'tv', 'mini'];
+$('onlyfeatures').onclick = () => {
+  const all = !TYPE_BOXES.some(id => $(id).checked); // already features only, so bring everything back
+  for (const id of TYPE_BOXES) $(id).checked = all;
+  shown = 50; render();
+};
 $('more').onclick = () => { shown += 50; render(); };
-for (const id of ['sort', 'min', 'shorts', 'docs', 'tv', 'mini']) $(id).addEventListener('input', () => { shown = 50; render(); });
+for (const id of ['sort', 'min', ...TYPE_BOXES]) $(id).addEventListener('input', () => { shown = 50; render(); });
 
 /* ---------- sample data, from sample.js ---------- */
 $('demo').onclick = async e => {
