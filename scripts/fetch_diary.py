@@ -27,9 +27,9 @@ def parse(xml):
     for item in ET.fromstring(xml).iter("item"):
         # Tags look like {https://letterboxd.com}filmTitle; keep the last part.
         tags = {child.tag.rsplit("}", 1)[-1]: (child.text or "").strip() for child in item}
-        if not tags.get("filmTitle") or not tags.get("watchedDate"):
+        if not tags.get("filmTitle"):
             continue  # lists and other posts
-        film = {"title": tags["filmTitle"], "year": int(tags.get("filmYear") or 0), "watched": tags["watchedDate"]}
+        film = {"title": tags["filmTitle"], "year": int(tags.get("filmYear") or 0), "watched": tags.get("watchedDate", "")}
         for tag, name in (("movieId", "movie"), ("tvId", "tv")):
             if tags.get(tag, "").isdigit():
                 film[name] = int(tags[tag])

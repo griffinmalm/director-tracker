@@ -96,6 +96,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <p id="summary"></p>
   <div id="notice" class="warn small" role="status"></div>
   <div class="row"><button id="again">Change file or key</button><button id="retry" hidden>Try the failed ones again</button></div>
+  <p id="diarybox" class="small" style="margin-top:12px"><label><input id="diary" type="checkbox"> Add new films from griffinmalm's Letterboxd diary</label> <span id="diarynote" class="dim" role="status"></span></p>
 
   <h2><label for="q">Look up a director</label></h2>
   <form id="lookup" class="row"><input id="q" type="search" class="grow" placeholder="Any director's name" autocomplete="off"><button>Look up</button></form>
@@ -125,6 +126,8 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 'use strict';
 const $ = id => document.getElementById(id);
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
+// Saved every few hours by .github/workflows/diary.yml.
+const DIARY_URL = 'https://raw.githubusercontent.com/griffinmalm/director-tracker/main/diary.json';
 const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 5;
 // Raise DIR_VERSION to make browsers reload saved filmographies, MATCH_VERSION to retry missing or uncertain matches.
 
@@ -396,7 +399,7 @@ const lostFilms = new Set(Object.entries(LOST_FILMS).flatMap(([d, list]) => list
 const isLost = (d, f) => lostFilms.has(lostKey(d.name, f.title)) || lostFilms.has(lostKey(d.name, `${f.title} (${f.date.slice(0, 4)})`));
 
 /* ---------- state and scoring ---------- */
-let films = [], demo = false, demoDirs = null, demoSeen = null, failed = 0, shown = 50;
+let films = [], exported = [], demo = false, demoDirs = null, demoSeen = null, failed = 0, shown = 50;
 const open = new Set();
 const dirs = () => demo ? demoDirs : mem.dir;
 let mySeries = []; // series you've logged, which may be missing from a director's saved list
@@ -422,17 +425,43 @@ function score(d, seen) {
   return {d, counted, have, uncounted: uncounted.filter(f => !seen.has(f.id)), uncountedSeen: uncounted.filter(f => seen.has(f.id)), left: counted.filter(f => !seen.has(f.id)), pct: counted.length ? have.length / counted.length : 0};
 }
 
+/* ---------- diary: recent films with exact TMDB ids, on top of the export ---------- */
+let diaryNote = '';
+const sameFilm = (title, year) => norm(title) + '|' + year;
+async function addDiary() {
+  films = exported; diaryNote = '';
+  if (!mem.kv.get('useDiary')) return;
+  try {
+    const res = await fetch(DIARY_URL, {cache: 'no-cache', signal: AbortSignal.timeout(8000)});
+    if (!res.ok) throw Error(res.status);
+    put('kv', 'diary', await res.json());
+  } catch { diaryNote = "Couldn't refresh the diary, so this uses the last copy."; }
+  const byFilm = new Map((mem.kv.get('diary') || []).map(d => [sameFilm(d.title, d.year), d]));
+  films = exported.map(f => {
+    const k = sameFilm(f.name, f.year), d = byFilm.get(k);
+    byFilm.delete(k);
+    return d ? {...f, movie: d.movie, tv: d.tv} : f;
+  });
+  const added = [...byFilm].map(([k, d]) => ({key: 'diary|' + k, name: d.title, year: d.year, uri: '', movie: d.movie, tv: d.tv}));
+  films = films.concat(added);
+  diaryNote ||= added.length ? `${added.length} added since your export.` : 'Nothing newer than your export.';
+}
+async function matchAny(f) {
+  const rec = f.movie ? await movieRecord(f.movie, 'ok') : f.tv ? await seriesRecord(f.tv, 'ok', {year: f.year}) : null;
+  return {...(rec || await matchFilm(f)), v: MATCH_VERSION, exact: f.movie || f.tv};
+}
 async function run() {
   demo = false; failed = 0;
-  view('work');
+  view('work'); $('worklabel').textContent = 'Loading'; $('bar').value = 0;
+  await addDiary();
   const step = (label) => (n, t) => { $('worklabel').textContent = `${label}: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = t ? n / t : 1; };
   try {
     const todo = films.filter(f => {
       const m = mem.match.get(f.key);
-      return !m || (m.v !== MATCH_VERSION && ['none', 'check', 'guess'].includes(m.status));
+      return !m || ((f.movie || f.tv) && m.exact !== (f.movie || f.tv)) || (m.v !== MATCH_VERSION && ['none', 'check', 'guess'].includes(m.status));
     });
     const t1 = step('Matching films'); t1(0, todo.length);
-    failed += await pool(todo, async f => put('match', f.key, await matchFilm(f)), t1);
+    failed += await pool(todo, async f => put('match', f.key, await matchAny(f)), t1);
     const ids = [...new Set(myDirectorIds())];
     const t2 = step('Loading filmographies'); t2(0, ids.length);
     failed += await pool(ids, loadDirector, t2);
@@ -519,6 +548,9 @@ function render() {
   $('list').replaceChildren(...(all.length ? all.slice(0, shown).map(s => dirRow(s, 'r')) : [h('p', {className: 'dim', style: 'margin-top:16px'}, hideDone && done ? "You've completed every director that matches these filters." : 'No directors match these filters.')]));
   $('more').hidden = all.length <= shown;
   if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
+  $('diarybox').hidden = demo;
+  $('diary').checked = !!mem.kv.get('useDiary');
+  $('diarynote').textContent = diaryNote;
   $('notice').textContent = failed ? `${failed} lookups failed, so some results are missing or incomplete.` : '';
   $('retry').hidden = !failed;
   renderFixes();
@@ -574,7 +606,7 @@ $('lookup').onsubmit = async e => {
 
 /* ---------- setup ---------- */
 function resetLookup() { looked = null; lookSeq++; open.clear(); $('q').value = ''; $('results').replaceChildren(); }
-function maybeRun() { if (films.length && key) { resetLookup(); run(); } }
+function maybeRun() { if (exported.length && key) { resetLookup(); run(); } }
 $('keyform').onsubmit = async e => {
   e.preventDefault();
   const k = $('key').value.trim(), msg = $('keymsg'); if (!k) return;
@@ -590,9 +622,9 @@ async function takeFile(file) {
   try {
     const buf = await file.arrayBuffer();
     const zip = buf.byteLength > 4 && new DataView(buf).getUint16(0) === 0x504b;
-    films = readFilms(zip ? await unzipWatched(buf) : new TextDecoder().decode(buf));
-    put('kv', 'films', films);
-    msg.className = 'small'; msg.textContent = `${films.length.toLocaleString()} films found.` + (key ? '' : ' Add your TMDB key above to continue.');
+    exported = readFilms(zip ? await unzipWatched(buf) : new TextDecoder().decode(buf));
+    put('kv', 'films', exported);
+    msg.className = 'small'; msg.textContent = `${exported.length.toLocaleString()} films found.` + (key ? '' : ' Add your TMDB key above to continue.');
     maybeRun();
   } catch (x) { msg.className = 'small warn'; msg.textContent = x.message; }
 }
@@ -606,6 +638,7 @@ drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); takeFile(e.dataTransfer.files[0]); };
 $('again').onclick = () => { if (key) $('keymsg').textContent = 'A key is already saved.'; view('setup'); };
 $('retry').onclick = run;
+$('diary').onchange = e => { put('kv', 'useDiary', e.target.checked); run(); };
 $('hidedone').onclick = () => { hideDone = !hideDone; shown = 50; render(); };
 $('more').onclick = () => { shown += 50; render(); };
 for (const id of ['sort', 'min', 'shorts', 'docs', 'tv', 'mini']) $(id).addEventListener('input', () => { shown = 50; render(); });
@@ -635,7 +668,7 @@ $('demo').onclick = () => {
   // Browsers sometimes return an empty localStorage after a quick reload, so the key is kept in the database too.
   if (key) { if (mem.kv.get('tmdbKey') !== key) put('kv', 'tmdbKey', key); } else key = mem.kv.get('tmdbKey') || '';
   if (key) $('keymsg').textContent = 'A key is already saved.';
-  films = mem.kv.get('films') || [];
+  exported = mem.kv.get('films') || [];
   maybeRun();
 })();
 </script>
