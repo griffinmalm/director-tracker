@@ -4,7 +4,10 @@
 //   /tmdb/...               the TMDB lookups the app needs, and nothing else
 //   /runtimes?ids=1,2       runtimes for up to 40 films in one request
 //   /types?ids=1,2          show types for up to 40 shows in one request
-// Needs a secret called TMDB_KEY. Nothing about visitors is stored.
+//   /saved/ID               GET, PUT or DELETE one person's saved list
+// Needs a secret called TMDB_KEY, and a D1 database bound as DB and set up with worker/schema.sql.
+// Saved lists are locked by the visitor's browser. The key is in their private link, which never
+// comes here, so they can't be read from the database. Nothing else about visitors is stored.
 
 const SITE = 'https://griffinmalm.github.io'; // only pages on this site can read the answer
 const CACHE_SECONDS = 900;
@@ -98,10 +101,40 @@ async function batch(env, ids, path, field) {
   return reply(200, Object.fromEntries(pairs), 'public, max-age=3600');
 }
 
+const MAX_SAVED = 5000, MAX_SIZE = 600000; // lists, and characters in each: keeps well inside the free plan
+
+async function saved(request, env, id, search) {
+  if (!/^[\da-f]{64}$/.test(id)) return reply(404, {error: 'Not available.'});
+  if (!env.DB) return reply(501, {error: "Saving online isn't set up."});
+  const find = () => env.DB.prepare('SELECT data, version FROM lists WHERE id = ?').bind(id).first();
+  const gone = () => reply(404, {error: 'Nothing is saved at that link.'});
+  if (request.method === 'GET') { const row = await find(); return row ? reply(200, row) : gone(); }
+  if (request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM lists WHERE id = ?').bind(id).run();
+    return reply(200, {deleted: true});
+  }
+  // `version` is the one this device last saw. 0 creates the list.
+  const version = search.get('version') || '';
+  if (!/^\d{1,9}$/.test(version)) return reply(400, {error: 'Add a version.'});
+  if (+request.headers.get('content-length') > MAX_SIZE) return reply(413, {error: 'That list is too big to save.'});
+  const data = await request.text(), now = Date.now();
+  if (data.length > MAX_SIZE) return reply(413, {error: 'That list is too big to save.'});
+  if (!/^[\w-]+$/.test(data)) return reply(400, {error: "That isn't a saved list."});
+  const {meta} = await (+version
+    ? env.DB.prepare('UPDATE lists SET data = ?, version = version + 1, updated = ? WHERE id = ? AND version = ?').bind(data, now, id, +version)
+    : env.DB.prepare('INSERT INTO lists (id, data, version, updated) SELECT ?, ?, 1, ? WHERE (SELECT count(*) FROM lists) < ? ON CONFLICT DO NOTHING').bind(id, data, now, MAX_SAVED)
+  ).run();
+  if (meta.changes) return reply(200, {version: +version + 1});
+  if (await find()) return reply(409, {error: 'Another device saved first.'});
+  return +version ? gone() : reply(507, {error: 'The site has no room for more saved lists.'});
+}
+
 async function check(env, user) {
   const key = env.TMDB_KEY ? await tmdb(env, '/configuration') : null;
   const feed = user ? await diary(user) : null, films = feed && await feed.json();
+  const saving = !env.DB ? 'Not set up' : await env.DB.prepare('SELECT id FROM lists LIMIT 1').first().then(() => 'Working', () => "The database isn't answering");
   return reply(200, {
+    saving,
     tmdb: !key ? 'No secret called TMDB_KEY yet' : key.ok ? 'Working' : `TMDB refused the key (${key.status})`,
     letterboxd: !feed ? 'Add ?user=name to test this' : feed.ok ? `Working, ${films.length} films` : films.error,
   });
@@ -109,8 +142,10 @@ async function check(env, user) {
 
 export default {
   async fetch(request, env) {
-    if (request.method !== 'GET') return reply(405, {error: 'Only GET is supported.'});
-    const {pathname, searchParams} = new URL(request.url);
+    const {pathname, searchParams} = new URL(request.url), saving = pathname.startsWith('/saved/');
+    if (saving && request.method === 'OPTIONS') return new Response(null, {status: 204, headers: {
+      'access-control-allow-origin': SITE, 'access-control-allow-methods': 'GET, PUT, DELETE', 'access-control-max-age': '86400'}});
+    if (request.method !== 'GET' && !(saving && /^(PUT|DELETE)$/.test(request.method))) return reply(405, {error: 'Not available.'});
     try {
       if (pathname === '/check') return await check(env, searchParams.get('user'));
       // Keeps other websites off the key. Scripts can fake this, but can only reach the lookups above.
@@ -119,8 +154,9 @@ export default {
       if (pathname === '/runtimes') return await batch(env, searchParams.get('ids'), 'movie', 'runtime');
       if (pathname === '/types') return await batch(env, searchParams.get('ids'), 'tv', 'type');
       if (pathname.startsWith('/tmdb/')) return await lookup(env, pathname.slice(5), searchParams);
+      if (saving) return await saved(request, env, pathname.slice(7), searchParams);
     } catch {
-      return reply(502, {error: "Couldn't reach TMDB."});
+      return reply(502, {error: saving ? "The database isn't answering." : "Couldn't reach TMDB."});
     }
     return reply(404, {error: 'Not available.'});
   },

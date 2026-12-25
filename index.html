@@ -52,6 +52,7 @@ a.film{color:inherit;text-decoration:none}a.film:hover{text-decoration:underline
 .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--off);margin-bottom:5px}
 .poster.none{display:flex;align-items:flex-end;padding:8px;font-weight:600;overflow:hidden;overflow-wrap:anywhere}
 .body{padding:0 0 20px}
+#saving{margin-top:12px}#saving p{margin:10px 0}
 .fix{border-bottom:1px solid var(--line);padding:10px 0}
 details>summary{cursor:pointer;font-weight:600}
 footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
@@ -62,6 +63,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 <main>
 <h1>Director Tracker</h1>
 <p class="dim">How much of each director's filmography you've seen, from your Letterboxd history.</p>
+<p id="linkmsg" class="warn small" role="status"></p>
 
 <section id="setup">
   <div class="step">
@@ -97,6 +99,18 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <div id="notice" class="warn small" role="status"></div>
   <div class="row"><button id="again">Change file or username</button><button id="retry" hidden>Try again</button></div>
   <p id="diarybox" class="small dim" role="status" style="margin-top:12px"></p>
+  <details id="saving"><summary></summary>
+    <div id="saveoff">
+      <p class="small">Save your films online to open them on your other devices, or get them back if this browser forgets them. You'll get a private link. There's no account or password.</p>
+      <button id="savestart">Save online and get my link</button>
+    </div>
+    <div id="saveon">
+      <p class="small">This is your private link. Keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</p>
+      <div class="row"><input id="savelink" class="grow" type="text" readonly aria-label="Your private link"><button id="savecopy">Copy link</button></div>
+      <p class="small" style="margin-top:12px"><button id="savedelete" class="link">Delete my online copy</button></p>
+    </div>
+    <p id="savemsg" class="small" role="status"></p>
+  </details>
 
   <h2><label for="q">Look up a director</label></h2>
   <form id="lookup" class="row"><input id="q" type="search" class="grow" placeholder="Any director's name" autocomplete="off"><button>Look up</button></form>
@@ -119,7 +133,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 
 <footer class="dim small">
   <p>Shorts are films under 40 minutes. When TMDB doesn't list a runtime, the film counts as a feature.</p>
-  <p>Your films, username and results stay in this browser. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. It doesn't keep a record of them. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p>Your films, username and results stay in this browser unless you choose to save them online. Saved copies are locked, and only your private link opens them. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. It doesn't keep a record of those lookups. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
 </footer>
 </main>
 <script>
@@ -212,15 +226,15 @@ function readFilms(text) {
 
 /* ---------- TMDB ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function ask(path, params = {}) {
+async function ask(path, params = {}, options) {
   const url = new URL(SERVER + path);
   for (const [a, b] of Object.entries(params)) url.searchParams.set(a, b);
   for (let t = 0; ; t++) {
     let r;
-    try { r = await fetch(url); } catch { if (t >= 2) throw Error("Couldn't reach the lookup server. It may be busy or over its daily limit, so try again later."); await sleep(500 * 2 ** t); continue; }
+    try { r = await fetch(url, options); } catch { if (t >= 2) throw Error("Couldn't reach the lookup server. It may be busy or over its daily limit, so try again later."); await sleep(500 * 2 ** t); continue; }
     if (r.ok) return r.json();
     if (r.status === 404) return null;
-    if (t >= 4 || (r.status < 500 && r.status !== 429)) throw Error((await r.json().catch(() => null))?.error || `The lookup server returned error ${r.status}.`);
+    if (t >= 4 || (r.status < 500 && r.status !== 429)) throw Object.assign(Error((await r.json().catch(() => null))?.error || `The server returned error ${r.status}.`), {status: r.status});
     await sleep(Math.max((+r.headers.get('Retry-After') || 0) * 1000, 500 * 2 ** t));
   }
 }
@@ -488,9 +502,12 @@ async function loadDiary(user) {
 async function addDiary() {
   films = exported; diaryNote = '';
   const user = username();
-  if (!user) { diaryNote = 'Add your Letterboxd username to pick up new films by themselves.'; return; }
+  if (!user) { await sync(); films = exported; if (username()) return addDiary(); diaryNote = 'Add your Letterboxd username to pick up new films by themselves.'; return; }
   let stale = '';
   try { await loadDiary(user); } catch (e) { stale = ` Couldn't refresh it: ${e.message}`; }
+  await sync();
+  films = exported;
+  if (username() !== user) return addDiary(); // changed on another device
   if (mem.kv.get('diaryOf') !== user) { diaryNote = `Couldn't load ${user}'s diary.${stale}`; return; }
   const byFilm = new Map((mem.kv.get('diary') || []).map(d => [sameFilm(d.title, d.year), d]));
   films = exported.map(f => {
@@ -514,6 +531,7 @@ async function run() {
   try {
     try { await loadEpisodes(); } catch (e) { failed++; }
     const todo = films.filter(f => {
+      if (myFixes()[f.key]) return false;
       const m = mem.match.get(f.key);
       const x = findExtra(f);
       if (x && m && m.id !== x.id && m.status !== 'ignored') return true;
@@ -527,6 +545,136 @@ async function run() {
   } catch (e) { failed++; trouble = e.message; }
   shown = 50; view('app'); render();
 }
+
+/* ---------- saving online, with a private link ---------- */
+// The link holds a random secret. The list's id and the key that locks it are both made from the secret,
+// so the server only ever has the id and a locked copy.
+const myFixes = () => mem.kv.get('fixes') || {}; // corrections made by hand: film key to {rec, at}
+const toText = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); };
+const toBytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function openers(secret) {
+  const digest = use => crypto.subtle.digest('SHA-256', new TextEncoder().encode(use + ':' + secret));
+  const id = [...new Uint8Array(await digest('id'))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return {path: '/saved/' + id, key: await crypto.subtle.importKey('raw', await digest('key'), 'AES-GCM', false, ['encrypt', 'decrypt'])};
+}
+async function lock(key, state) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, await through(new TextEncoder().encode(JSON.stringify(state)), new CompressionStream('gzip'))));
+  const all = new Uint8Array(12 + body.length); all.set(iv); all.set(body, 12);
+  return toText(all);
+}
+async function unlock(key, text) {
+  const all = toBytes(text), body = new Uint8Array(await crypto.subtle.decrypt({name: 'AES-GCM', iv: all.subarray(0, 12)}, key, all.subarray(12)));
+  return JSON.parse(new TextDecoder().decode(await through(body, new DecompressionStream('gzip'))));
+}
+const localState = () => ({
+  films: exported.map(f => [f.name, f.year, f.uri]), filmsAt: mem.kv.get('filmsAt') || 0,
+  user: username(), userAt: mem.kv.get('userAt') || 0,
+  diary: username() && mem.kv.get('diaryOf') === username() ? mem.kv.get('diary') || [] : [],
+  fixes: myFixes(),
+});
+// The newer export, username and corrections win. Diary films from both are kept.
+function mergeStates(remote, mine) {
+  const f = mine.filmsAt > remote.filmsAt ? mine : remote, u = mine.userAt > remote.userAt ? mine : remote;
+  const diary = new Map(u.diary.map(d => [d.title + '|' + d.year, d]));
+  if (remote.user === mine.user) for (const d of mine.diary) {
+    const k = d.title + '|' + d.year, old = diary.get(k);
+    if (!old || d.watched > old.watched) diary.set(k, d);
+  }
+  const all = {...remote.fixes};
+  for (const [k, x] of Object.entries(mine.fixes)) if (!all[k] || x.at > all[k].at) all[k] = x;
+  return {films: f.films, filmsAt: f.filmsAt, user: u.user, userAt: u.userAt, diary: [...diary.values()], fixes: all};
+}
+function applyState(s) {
+  exported = s.films.map(([name, year, uri]) => ({key: uri || name + '|' + year, name, year, uri}));
+  for (const [k, x] of Object.entries(s.fixes)) if (myFixes()[k]?.at !== x.at) put('match', k, x.rec);
+  for (const [k, v] of Object.entries({films: exported, filmsAt: s.filmsAt, user: s.user, userAt: s.userAt, diaryOf: s.user, diary: s.diary, fixes: s.fixes})) put('kv', k, v);
+}
+let saveNote = '', saveBad = false, line = Promise.resolve();
+const inLine = job => line = line.then(job, job); // one at a time
+const sync = () => inLine(async () => {
+  const save = mem.kv.get('save');
+  if (!save) return;
+  try {
+    const {path, key} = await openers(save.secret);
+    for (let tries = 0; ; tries++) {
+      const got = await ask(path);
+      if (!got && save.version) {
+        put('kv', 'save', null); saveBad = true;
+        saveNote = 'Your online copy was deleted from another device. Your films are still in this browser.';
+        break;
+      }
+      const remote = got && await unlock(key, got.data), merged = remote ? mergeStates(remote, localState()) : localState();
+      if (remote) applyState(merged);
+      let version = got ? got.version : 0;
+      if (!remote || JSON.stringify(merged) !== JSON.stringify(remote)) try {
+        const r = await ask(path, {version}, {method: 'PUT', body: await lock(key, merged)});
+        if (!r) continue; // deleted a moment ago
+        version = r.version;
+      } catch (e) { if (e.status === 409 && tries < 3) continue; throw e; }
+      if (version !== save.version) put('kv', 'save', {...save, version});
+      saveNote = 'Saved online.'; saveBad = false;
+      break;
+    }
+  } catch (e) { saveNote = `Couldn't save online, so changes are only in this browser for now. ${e.message}`; saveBad = true; }
+  renderSaving();
+});
+function renderSaving() {
+  const save = mem.kv.get('save');
+  $('saving').hidden = demo;
+  $('saving').firstElementChild.textContent = !save ? 'Save online' : saveBad ? 'Not saved online' : 'Saved online';
+  $('saveoff').hidden = !!save; $('saveon').hidden = !save;
+  $('savelink').value = save ? location.href.split('#')[0] + '#list=' + save.secret : '';
+  $('savemsg').className = saveBad ? 'small warn' : 'small'; $('savemsg').textContent = saveNote;
+  if (saveBad) $('saving').open = true;
+}
+$('savestart').onclick = async e => {
+  const b = e.target; b.disabled = true; $('savemsg').textContent = 'Saving…';
+  put('kv', 'save', {secret: toText(crypto.getRandomValues(new Uint8Array(16))), version: 0});
+  await sync();
+  if (!mem.kv.get('save')?.version) { put('kv', 'save', null); saveNote = saveNote.replace(', so changes are only in this browser for now', ''); renderSaving(); }
+  b.disabled = false;
+};
+$('savelink').onfocus = e => e.target.select();
+$('savecopy').onclick = async e => {
+  const b = e.target;
+  try { await navigator.clipboard.writeText($('savelink').value); b.textContent = 'Copied'; } catch { $('savelink').select(); b.textContent = 'Select and copy it'; }
+  setTimeout(() => b.textContent = 'Copy link', 2000);
+};
+$('savedelete').onclick = () => {
+  if (!confirm("Delete your online copy? Your private link will stop working. Your films will stay in this browser.")) return;
+  inLine(async () => {
+    try {
+      await ask((await openers(mem.kv.get('save').secret)).path, {}, {method: 'DELETE'});
+      put('kv', 'save', null); saveNote = 'Your online copy is deleted.'; saveBad = false;
+    } catch (e) { saveNote = `Couldn't delete it. ${e.message}`; saveBad = true; }
+    renderSaving();
+  });
+};
+// Opened from a private link. Returns true if this browser now shows that list.
+async function openLink() {
+  const secret = (location.hash.match(/^#list=([\w-]{22})$/) || [])[1];
+  if (!location.hash.startsWith('#list=')) return false;
+  history.replaceState(null, '', location.href.split('#')[0]); // so sharing the site's address doesn't share the link
+  const fail = text => { $('linkmsg').textContent = text; return false; };
+  $('linkmsg').textContent = '';
+  if (!secret) return fail("That private link is incomplete. Copy the whole link and try again.");
+  if (mem.kv.get('save')?.secret === secret) return false;
+  try {
+    const {path, key} = await openers(secret), got = await ask(path);
+    if (!got) return fail('Nothing is saved at that link. It may have been deleted.');
+    const state = await unlock(key, got.data);
+    if (exported.length && !confirm('Open the films from this private link? They will replace the ones in this browser.')) return false;
+    for (const k of Object.keys(myFixes())) { mem.match.delete(k); if (db) db.transaction('match', 'readwrite').objectStore('match').delete(k); }
+    put('kv', 'fixes', {});
+    applyState(state);
+    put('kv', 'save', {secret, version: got.version}); saveNote = ''; saveBad = false;
+    $('user').value = username();
+    return true;
+  } catch (e) { return fail(`Couldn't open that private link. ${e.message}`); }
+}
+window.addEventListener('hashchange', async () => { if (await openLink()) maybeRun(); });
 
 /* ---------- drawing ---------- */
 function view(v) { for (const s of ['setup', 'work', 'app']) $(s).hidden = s !== v; }
@@ -606,7 +754,7 @@ function render() {
   $('diarybox').textContent = demo ? '' : diaryNote;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
   $('retry').hidden = !failed;
-  renderFixes();
+  renderFixes(); renderSaving();
 }
 function renderFixes() {
   const bad = demo ? [] : films.filter(f => ['none', 'check', 'guess'].includes(mem.match.get(f.key)?.status));
@@ -621,7 +769,7 @@ function renderFixes() {
     ...bad.map(f => {
       const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
       const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
-      const save = async rec => { put('match', f.key, rec); for (const d of rec.directors) await loadDirector(d.id); render(); };
+      const save = async rec => { put('match', f.key, rec); put('kv', 'fixes', {...myFixes(), [f.key]: {rec, at: Date.now()}}); sync(); for (const d of rec.directors) await loadDirector(d.id); render(); };
       const title = /^https:\/\/(boxd\.it|letterboxd\.com)\//.test(f.uri) ? h('a', {href: f.uri, target: '_blank', rel: 'noopener'}, f.name) : f.name;
       return h('div', {className: 'fix'}, h('div', {}, title, ` (${f.year || 'no year'}) `, h('span', {className: 'dim'}, m.id ? `${m.status === 'guess' ? 'possible match, not counted' : 'matched'}${m.status === 'guess' ? ': ' : ' to '}${m.title} (${m.year}), ${m.directors.map(d => d.name).join(', ') || 'no director listed'}` : 'no match')),
         h('form', {className: 'row', style: 'margin-top:6px', onsubmit: async e => {
@@ -667,10 +815,11 @@ async function saveUser() {
   // Accept a pasted profile link or @name too.
   const user = $('user').value.trim().replace(/^(https?:\/\/)?(www\.)?letterboxd\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '').toLowerCase();
   msg.className = 'small';
-  if (!user) { put('kv', 'user', ''); msg.textContent = 'No username saved.'; return true; }
+  if (!user) { if (username()) put('kv', 'userAt', Date.now()); put('kv', 'user', ''); msg.textContent = 'No username saved.'; return true; }
   msg.textContent = 'Checking…';
   try {
     const n = await loadDiary(user);
+    if (user !== username()) put('kv', 'userAt', Date.now());
     put('kv', 'user', user); $('user').value = user;
     msg.textContent = n ? `Found ${n} recent films.` : 'Found your account, but no recent diary films.';
     return true;
@@ -683,7 +832,7 @@ async function takeFile(file) {
     const buf = await file.arrayBuffer();
     const zip = buf.byteLength > 4 && new DataView(buf).getUint16(0) === 0x504b;
     exported = readFilms(zip ? await unzipWatched(buf) : new TextDecoder().decode(buf));
-    put('kv', 'films', exported);
+    put('kv', 'films', exported); put('kv', 'filmsAt', Date.now());
     msg.className = 'small'; msg.textContent = `${exported.length.toLocaleString()} films found.`;
     if ($('user').value.trim() && $('user').value.trim() !== username() && !await saveUser()) return;
     maybeRun();
@@ -725,6 +874,9 @@ $('demo').onclick = async e => {
   if (mem.kv.get('useDiary') && !mem.kv.has('user')) put('kv', 'user', 'griffinmalm'); // the old diary box only had one diary
   $('user').value = username();
   exported = mem.kv.get('films') || [];
+  // Corrections made before they were tracked separately: those matches have no version.
+  if (!mem.kv.has('fixes')) put('kv', 'fixes', Object.fromEntries([...mem.match].filter(([, m]) => !m.v && ['ok', 'ignored'].includes(m.status)).map(([k, rec]) => [k, {rec, at: 0}])));
+  await openLink();
   maybeRun();
 })();
 </script>
