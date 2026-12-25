@@ -549,7 +549,6 @@ function filmCard(f) {
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
   const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : '')))];
-  if (demo) return h('div', {className: 'film'}, inner); // sample films have made-up ids
   return h('a', {className: 'film', href: f.url || tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
 }
 // Each film is listed once, under its first type that's ticked (or its first type, if none are).
@@ -643,20 +642,18 @@ $('lookup').onsubmit = async e => {
   const q = $('q').value.trim(), seq = ++lookSeq; if (!q) return;
   looked = null; $('results').textContent = 'Searching…';
   try {
-    let found;
-    if (demo) found = [...demoDirs.values()].filter(d => norm(d.name).includes(norm(q)));
-    else found = ((await tmdb('/search/person', {query: q}))?.results || []).sort((a, b) => (b.known_for_department === 'Directing') - (a.known_for_department === 'Directing')).slice(0, 6);
+    const found = ((await tmdb('/search/person', {query: q}))?.results || []).sort((a, b) => (b.known_for_department === 'Directing') - (a.known_for_department === 'Directing')).slice(0, 6);
     if (seq !== lookSeq) return;
     const choose = async p => {
       const s = ++lookSeq; $('results').textContent = 'Loading…';
       try {
-        const d = demo ? p : await loadDirector(p.id);
+        const d = await loadDirector(p.id);
         if (s !== lookSeq) return;
         if (!d || !d.films.length) return $('results').textContent = `TMDB doesn't list ${p.name} as a director of any films.`;
         looked = d; open.add('q' + d.id); render();
       } catch (x) { if (s === lookSeq) $('results').textContent = x.message; }
     };
-    if (!found.length) $('results').textContent = demo ? 'Not in the sample data. With your own data you can look up anyone.' : `No one called “${q}” on TMDB.`;
+    if (!found.length) $('results').textContent = `No one called “${q}” on TMDB.`;
     else if (found.length === 1) choose(found[0]);
     else $('results').replaceChildren(h('div', {className: 'row'}, found.map(p => h('button', {onclick: () => choose(p)}, p.name, p.known_for_department && h('span', {className: 'dim small'}, ' ' + p.known_for_department)))));
   } catch (x) { if (seq === lookSeq) $('results').textContent = x.message; }
@@ -707,23 +704,18 @@ $('hidedone').onclick = () => { hideDone = !hideDone; shown = 50; render(); };
 $('more').onclick = () => { shown += 50; render(); };
 for (const id of ['sort', 'min', 'shorts', 'docs', 'tv', 'mini']) $(id).addEventListener('input', () => { shown = 50; render(); });
 
-/* ---------- sample data: * = seen, d = documentary, s = short ---------- */
-const SAMPLE = {
-  'Jordan Peele': '*Get Out 2017|*Us 2019|*Nope 2022',
-  'Quentin Tarantino': '*Reservoir Dogs 1992|*Pulp Fiction 1994|*Jackie Brown 1997|*Kill Bill: Vol. 1 2003|*Kill Bill: Vol. 2 2004|Death Proof 2007|*Inglourious Basterds 2009|*Django Unchained 2012|*The Hateful Eight 2015|*Once Upon a Time... in Hollywood 2019',
-  'Greta Gerwig': 'Nights and Weekends 2008|*Lady Bird 2017|*Little Women 2019|*Barbie 2023',
-  'Bong Joon Ho': 'Barking Dogs Never Bite 2000|*Memories of Murder 2003|*The Host 2006|*Mother 2009|*Snowpiercer 2013|Okja 2017|*Parasite 2019|*Mickey 17 2025',
-  'Céline Sciamma': 'Water Lilies 2007|Tomboy 2011|Girlhood 2014|*Portrait of a Lady on Fire 2019|*Petite Maman 2021',
-  'Stanley Kubrick': 's:Day of the Fight 1951|Fear and Desire 1953|Killer\'s Kiss 1955|*The Killing 1956|*Paths of Glory 1957|Spartacus 1960|Lolita 1962|*Dr. Strangelove 1964|*2001: A Space Odyssey 1968|*A Clockwork Orange 1971|*Barry Lyndon 1975|*The Shining 1980|*Full Metal Jacket 1987|*Eyes Wide Shut 1999',
-  'Terrence Malick': '*Badlands 1973|*Days of Heaven 1978|The Thin Red Line 1998|The New World 2005|*The Tree of Life 2011|To the Wonder 2012|Knight of Cups 2015|d:Voyage of Time 2016|Song to Song 2017|A Hidden Life 2019',
-};
-$('demo').onclick = () => {
-  let id = 0; demo = true; failed = 0; demoDirs = new Map(); demoSeen = new Set(); resetLookup();
-  Object.entries(SAMPLE).forEach(([name, list], i) => demoDirs.set(i, {id: i, name, films: list.split('|').map(t => {
-    const [, star, , kind, title, y] = t.match(/^(\*?)((\w):)?(.+) (\d{4})$/); id++;
-    if (star) demoSeen.add(id);
-    return {id, title, date: y + '-01-01', genres: kind === 'd' ? [DOC] : [], short: kind === 's'};
-  })}));
+/* ---------- sample data, from sample.js ---------- */
+$('demo').onclick = async e => {
+  const link = e.target;
+  link.disabled = true;
+  try {
+    if (!window.SAMPLE) await new Promise((ok, no) => document.head.append(h('script', {src: 'sample.js', onload: ok, onerror: no})));
+  } catch { link.textContent = "Couldn't load the sample. Try again"; return; } finally { link.disabled = false; }
+  demo = true; failed = 0; demoDirs = new Map(); demoSeen = new Set(); resetLookup();
+  for (const d of window.SAMPLE) {
+    demoDirs.set(d.id, d);
+    for (const f of d.films) if (f.seen) demoSeen.add(f.id);
+  }
   view('app'); render();
 };
 

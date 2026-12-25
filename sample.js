@@ -1,0 +1,95 @@
+// Sample data for "See it with sample data first": real films from TMDB, made-up viewing history.
+window.SAMPLE = [
+{"id": 291263, "name": "Jordan Peele", "photo": "/kFUKn5g3ebpyZ3CSZZZo2HFWRNQ.jpg", "films": [
+  {"id":419430,"title":"Get Out","date":"2017-02-24","genres":[9648,53,27],"poster":"/tFXcEccSQMf3lfhfXKSU9iRBpa3.jpg","seen":true},
+  {"id":458723,"title":"Us","date":"2019-03-14","genres":[27,53],"poster":"/ux2dU1jQ2ACIMShzB3yP93Udpzc.jpg","seen":true},
+  {"id":762504,"title":"Nope","date":"2022-07-20","genres":[27,878,53],"poster":"/AcKVlWaNVVVFQwro3nLXqPljcYA.jpg","seen":true}
+]},
+{"id": 138, "name": "Quentin Tarantino", "photo": "/1gjcpAa99FAOWGnrUvHEXXsRs7o.jpg", "films": [
+  {"id":1887001,"title":"My Best Friend's Birthday","date":"1987-12-31","genres":[35],"poster":null,"short":true},
+  {"id":443129,"title":"Reservoir Dogs","date":"1991-06-01","genres":[80,18],"poster":"/oiPx0edR4IoT97KOHDJx4n1dk5U.jpg","short":true},
+  {"id":500,"title":"Reservoir Dogs","date":"1992-09-02","genres":[80,53],"poster":"/xi8Iu6qyTfyZVDVy60raIOYJJmk.jpg","seen":true},
+  {"id":680,"title":"Pulp Fiction","date":"1994-09-10","genres":[53,80,35],"poster":"/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg","seen":true},
+  {"id":5,"title":"Four Rooms","date":"1995-12-09","genres":[35],"poster":"/75aHn1NOYXh4M7L5shoeQ6NGykP.jpg"},
+  {"id":184,"title":"Jackie Brown","date":"1997-12-25","genres":[80,18,53],"poster":"/rOUx7qg4KmEh1juEDwqzbDSL1Nr.jpg","seen":true},
+  {"id":24,"title":"Kill Bill: Vol. 1","date":"2003-10-10","genres":[28,80],"poster":"/v7TaX8kXMXs5yFFGR41guUDNcnB.jpg","seen":true},
+  {"id":393,"title":"Kill Bill: Vol. 2","date":"2004-04-16","genres":[28,80,53],"poster":"/2yhg0mZQMhDyvUQ4rG1IZ4oIA8L.jpg","seen":true},
+  {"id":1991,"title":"Death Proof","date":"2007-05-22","genres":[28,53],"poster":"/vtu6H4NWnQVqEp3aanUq3hNeeot.jpg"},
+  {"id":16869,"title":"Inglourious Basterds","date":"2009-08-02","genres":[18,53,10752],"poster":"/aupnPtagH9JVBuMrGEanf4iqXEQ.jpg","seen":true},
+  {"id":414419,"title":"Kill Bill: The Whole Bloody Affair","date":"2011-03-27","genres":[28,80],"poster":"/nSOJfWJCdVFZQwXQA7RXn7FIIiY.jpg"},
+  {"id":68718,"title":"Django Unchained","date":"2012-12-25","genres":[18,37],"poster":"/7oWY8VDWW7thTzWh3OKYRkWUlD5.jpg","seen":true},
+  {"id":273248,"title":"The Hateful Eight","date":"2015-12-25","genres":[18,9648,37],"poster":"/jIywvdPjia2t3eKYbjVTcwBQlG8.jpg","seen":true},
+  {"id":466272,"title":"Once Upon a Time in... Hollywood","date":"2019-07-24","genres":[35,18,53],"poster":"/8j58iEBw9pOXFD2L0nt0ZXeHviB.jpg","seen":true},
+  {"id":1588237,"title":"The Lost Chapter: Yuki's Revenge","date":"2025-12-05","genres":[16,28,80],"poster":"/x14YpgJ9Z77vufopLaPGDFSftcM.jpg","short":true}
+]},
+{"id": 45400, "name": "Greta Gerwig", "photo": "/dxKAhpkz4XNwmRzMG5QOpXjPZ1N.jpg", "films": [
+  {"id":48204,"title":"Nights and Weekends","date":"2008-10-10","genres":[18,10749],"poster":"/zFPvD0dxmqrfKu0qqAgzGVEfCn3.jpg"},
+  {"id":391713,"title":"Lady Bird","date":"2017-09-01","genres":[18,35],"poster":"/gl66K7zRdtNYGrxyS2YDUP5ASZd.jpg","seen":true},
+  {"id":331482,"title":"Little Women","date":"2019-12-25","genres":[18,10749],"poster":"/yn5ihODtZ7ofn8pDYfxCmxh8AXI.jpg","seen":true},
+  {"id":346698,"title":"Barbie","date":"2023-07-19","genres":[35,12,14],"poster":"/iuFNMS8U5cb6xfzi51Dbkovj7vM.jpg","seen":true},
+  {"id":1147572,"title":"Narnia: The Magician's Nephew","date":"2027-02-10","genres":[28,14,10751],"poster":"/DuNa7LRXtUKaokpMUYTQX77lE7.jpg"}
+]},
+{"id": 21684, "name": "Bong Joon Ho", "photo": "/stwnTvZAoD8gEJEDHpDQyLCyDy5.jpg", "films": [
+  {"id":1199006,"title":"Looking For Paradise","date":"1992-12-02","genres":[16],"poster":"/eBoHmG6ByBx52lbxjK4li1kOFem.jpg","short":true},
+  {"id":623631,"title":"White Man","date":"1994-08-01","genres":[18],"poster":"/eIRGWKW8UMhTf7Yb53fnqvnOyxA.jpg","short":true},
+  {"id":623630,"title":"The Memories in My Frame","date":"1994-08-01","genres":[18],"poster":"/7OUh1T9ImhkyzDJaaBiJBcgFsoG.jpg","short":true},
+  {"id":21531,"title":"Barking Dogs Never Bite","date":"2000-02-19","genres":[35,80,18],"poster":"/msLr6T2RhqZNZtdCZScAA8nOWbU.jpg"},
+  {"id":11423,"title":"Memories of Murder","date":"2003-04-25","genres":[80,18,53],"poster":"/jcgUjx1QcupGzjntTVlnQ15lHqy.jpg","seen":true},
+  {"id":187425,"title":"Sink & Rise","date":"2004-03-01","genres":[35],"poster":"/AdWFNGop0s3XvZYHm89qbVz8RX8.jpg","short":true},
+  {"id":638373,"title":"Jeonju Digital Project 2004","date":"2004-04-23","genres":[35,18,10749],"poster":"/1yWLv7kXlxRJrcm6PW6pmCIruf3.jpg"},
+  {"id":118179,"title":"Influenza","date":"2004-05-06","genres":[35,80,18],"poster":"/eJIUhG3FrsQGkOo4KWnwb0xLKQf.jpg","short":true},
+  {"id":1255,"title":"The Host","date":"2006-07-27","genres":[27,18,878],"poster":"/dEDLY3KeghKFzks5nTDWdigVikr.jpg","seen":true},
+  {"id":8938,"title":"Tokyo!","date":"2008-08-16","genres":[35,18,14,10749],"poster":"/6xbq2EBAOwy0V7bzd1um3sJX1jd.jpg"},
+  {"id":30018,"title":"Mother","date":"2009-05-28","genres":[80,18,9648],"poster":"/8oBnSkZE6GDVugAbLPO6uJd4GcS.jpg","seen":true},
+  {"id":398149,"title":"3.11 A Sense of Home Films","date":"2011-09-11","genres":[16,18,99],"poster":"/4XhJRrJ4b4IuRiKF1G5DF2WpU6D.jpg"},
+  {"id":110415,"title":"Snowpiercer","date":"2013-08-01","genres":[28,878,18],"poster":"/kw6YQudA0TMcNmGUGy5XIw7zbnV.jpg","seen":true},
+  {"id":387426,"title":"Okja","date":"2017-06-28","genres":[12,18,878],"poster":"/pHlRr2MfjK77VIIAO7p0R4jhsJI.jpg"},
+  {"id":496243,"title":"Parasite","date":"2019-05-30","genres":[35,53,18],"poster":"/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg","seen":true},
+  {"id":696506,"title":"Mickey 17","date":"2025-02-28","genres":[878,35,12],"poster":"/edKpE9B5qN3e559OuMCLZdW1iBZ.jpg","seen":true},
+  {"id":67415,"title":"Incoherence","date":"2025-08-27","genres":[35,18],"poster":"/A8D7xLxLlr1HtvuLgEVSvG0sLdT.jpg","short":true},
+  {"id":829202,"title":"Ally","date":"2027-07-14","genres":[16,10751,12],"poster":"/iGcRMKFXe9AlKPFlMkbV15Fb9pC.jpg"}
+]},
+{"id": 68813, "name": "Céline Sciamma", "photo": "/4B5Bt47HYTObsde1einBDha03ka.jpg", "films": [
+  {"id":10818,"title":"Water Lilies","date":"2007-05-17","genres":[18,10749],"poster":"/oNrs9disgGDtOORToDt5dIqYFBi.jpg"},
+  {"id":347136,"title":"Pauline","date":"2009-10-01","genres":[18],"poster":"/tCM4h1IaDtj9rjjDarXfOk7byVB.jpg","short":true},
+  {"id":65229,"title":"Tomboy","date":"2011-04-20","genres":[18],"poster":"/plEV1Q5u5caYASlG3pq3ON7acN7.jpg"},
+  {"id":266082,"title":"Girlhood","date":"2014-10-22","genres":[18],"poster":"/qZ52DlSVguX0WHYoiOD464IIONd.jpg"},
+  {"id":1376744,"title":"La Coupe Bernard Tapine","date":"2018-04-09","genres":[99],"poster":"/gxITu7PoqchNdGxDwUG3wT36x1N.jpg","short":true},
+  {"id":531428,"title":"Portrait of a Lady on Fire","date":"2019-09-06","genres":[18,10749],"poster":"/2LquGwEhbg3soxSCs9VNyh5VJd9.jpg","seen":true},
+  {"id":749004,"title":"Petite Maman","date":"2021-06-02","genres":[18,14],"poster":"/fMghdAE1eRk8PdpDftsA574zs0S.jpg","seen":true},
+  {"id":1157101,"title":"This Is How a Child Becomes a Poet","date":"2023-08-30","genres":[99],"poster":"/6S92zijfKiXTjhwVOQomhVWd8Gd.jpg","short":true},
+  {"id":1707480,"title":"Tutti Frutti","date":"2026-06-03","genres":[99],"poster":"/q0HpwDe3QtrQE5J8IW4LyZfHN96.jpg"}
+]},
+{"id": 240, "name": "Stanley Kubrick", "photo": "/yFT0VyIelI9aegZrsAwOG5iVP4v.jpg", "films": [
+  {"id":45970,"title":"Flying Padre","date":"1951-03-23","genres":[99],"poster":"/5aog5qVlMFakpogT1Nar9Z7gqq4.jpg","short":true},
+  {"id":45966,"title":"Day of the Fight","date":"1951-04-26","genres":[99],"poster":"/7OEwDK1Fdz8R7Xo9cDWANjiz7vH.jpg","short":true},
+  {"id":10165,"title":"Fear and Desire","date":"1953-03-31","genres":[18,10752],"poster":"/mj7CDh6d5nJDDmEhd0ft6s3L8CM.jpg"},
+  {"id":45314,"title":"The Seafarers","date":"1953-10-15","genres":[99],"poster":"/nSucFIAQ5CowEE1WZ87mz3OsbQ1.jpg","short":true},
+  {"id":10056,"title":"Killer's Kiss","date":"1955-10-01","genres":[53,80,18],"poster":"/tS5jUpIGmvJV7BSHMjYN62TsXNs.jpg"},
+  {"id":247,"title":"The Killing","date":"1956-06-06","genres":[80,53,18],"poster":"/A6VzUPcADZGYdGHlVdWvpMNDF5d.jpg","seen":true},
+  {"id":975,"title":"Paths of Glory","date":"1957-10-25","genres":[10752,18],"poster":"/hGg1UCQSHlXfv2HI9bDHT2OQBam.jpg","seen":true},
+  {"id":967,"title":"Spartacus","date":"1960-10-13","genres":[36,18,12],"poster":"/xLPpQlFWE12cbqNJQ5Vf4eJU8ij.jpg"},
+  {"id":802,"title":"Lolita","date":"1962-06-13","genres":[18,35,10749],"poster":"/mcNvCmnqfpifSycMHPmHevMR3c3.jpg"},
+  {"id":935,"title":"Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb","date":"1964-01-29","genres":[35,10752],"poster":"/gHm96BRW4GoI339rF1vYoYTB6Qe.jpg","seen":true},
+  {"id":62,"title":"2001: A Space Odyssey","date":"1968-04-02","genres":[878,9648,12],"poster":"/ve72VxNqjGM69Uky4WTo2bK6rfq.jpg","seen":true},
+  {"id":185,"title":"A Clockwork Orange","date":"1971-10-28","genres":[878,80],"poster":"/4sHeTAp65WrSSuc05nRBKddhBxO.jpg","seen":true},
+  {"id":3175,"title":"Barry Lyndon","date":"1975-12-16","genres":[18,36],"poster":"/gZFoY1aL5x7AlfCbLPp3ysAmHt6.jpg","seen":true},
+  {"id":694,"title":"The Shining","date":"1980-05-23","genres":[27,53],"poster":"/uAR0AWqhQL1hQa69UDEbb2rE5Wx.jpg","seen":true},
+  {"id":600,"title":"Full Metal Jacket","date":"1987-06-26","genres":[18,10752],"poster":"/kMKyx1k8hWWscYFnPbnxxN4Eqo4.jpg","seen":true},
+  {"id":345,"title":"Eyes Wide Shut","date":"1999-07-16","genres":[18,53,9648],"poster":"/knEIz1eNGl5MQDbrEAVWA7iRqF9.jpg","seen":true}
+]},
+{"id": 30715, "name": "Terrence Malick", "photo": "/hJMFJrhPKnCGWvgis3y3cpksXQi.jpg", "films": [
+  {"id":484925,"title":"Lanton Mills","date":"1969-11-03","genres":[37,80],"poster":"/8r1yxU09XO9wvp3Exgx8ChgnUkF.jpg","short":true},
+  {"id":3133,"title":"Badlands","date":"1973-10-13","genres":[18,10749,80],"poster":"/z81rBzHNgiNLean2JTGHgxjJ8nq.jpg","seen":true},
+  {"id":16642,"title":"Days of Heaven","date":"1978-09-13","genres":[18,10749],"poster":"/rwxTYjOZmX2rGhz7avLe1qsjNqe.jpg","seen":true},
+  {"id":8741,"title":"The Thin Red Line","date":"1998-12-23","genres":[18,36,10752],"poster":"/seMydAaoxQP6F0xbE1jOcTmn5Jr.jpg"},
+  {"id":11400,"title":"The New World","date":"2005-12-25","genres":[18,36,10749],"poster":"/dPyWMlQd54r3pK17GKG3iqjvNZ7.jpg"},
+  {"id":8967,"title":"The Tree of Life","date":"2011-05-17","genres":[18,14],"poster":"/l8cwuB5WJSoj4uMAsnzuHBOMaSJ.jpg","seen":true},
+  {"id":60281,"title":"To the Wonder","date":"2013-02-22","genres":[18,10749],"poster":"/wH9k8A3RBZ8Pjjq4J1CZSXAnCKJ.jpg"},
+  {"id":86835,"title":"Knight of Cups","date":"2015-09-10","genres":[18,10749,14],"poster":"/xejFBC19Nc7Xi1MiIvcf84ZCy2g.jpg"},
+  {"id":417198,"title":"Voyage of Time: The IMAX Experience","date":"2016-10-07","genres":[99],"poster":"/2ScetO35rdhBIdYPXvhPJdXPUVm.jpg"},
+  {"id":86822,"title":"Voyage of Time: Life's Journey","date":"2017-03-10","genres":[99],"poster":"/by2hTbppbkyhQ2ddALHzXlUq8LM.jpg"},
+  {"id":330947,"title":"Song to Song","date":"2017-03-17","genres":[10749,18],"poster":"/itmaNi14GyWguTOywZ0mMzyScW9.jpg"},
+  {"id":403300,"title":"A Hidden Life","date":"2019-08-27","genres":[36,18,10752],"poster":"/taUkn5MsZIq5kpTABsF2563j5zp.jpg"}
+]}
+];
