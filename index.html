@@ -264,7 +264,7 @@ function isMiniseries(id) {
 }
 async function matchFilm(f) {
   const want = norm(f.name);
-  const extra = extraTitles().find(x => norm(x.title) === want && Math.abs(yr(x.date) - f.year) <= 1);
+  const extra = findExtra(f);
   if (extra) return {...extra, year: yr(extra.date), status: 'ok', v: MATCH_VERSION};
   const exact = m => norm(m.title) === want || norm(m.original_title) === want;
   const gap = m => f.year ? Math.abs(yr(m.release_date) - f.year) : 0;
@@ -377,7 +377,13 @@ const EXTRA_TITLES = [
   {"id": "t114655s1", "title": "The Curse", "date": "2023-11-12", "genres": [35, 18], "poster": "/k2qJPaGFdyFXEEJpwG5HrmeNpjv.jpg", "series": true, "directors": [{"id": 1212667, "name": "Nathan Fielder"}, {"id": 558860, "name": "David Zellner"}, {"id": 133356, "name": "Nathan Zellner"}]},
   {"id": "t80730s1", "title": "Who Is America?", "date": "2018-07-15", "genres": [35], "poster": "/c9mfeInTpaaft7FzbeAdTj1eCAt.jpg", "series": true, "directors": [{"id": 6730, "name": "Sacha Baron Cohen"}, {"id": 1739469, "name": "Payman Benz"}, {"id": 1468878, "name": "Todd Schulman"}, {"id": 6733, "name": "Dan Mazer"}, {"id": 1665469, "name": "Daniel Gray Longino"}, {"id": 1212667, "name": "Nathan Fielder"}]},
   {"id": "t154385s1", "title": "BEEF", "date": "2023-04-05", "genres": [35, 18], "poster": "/qmj4lGU9WSJgFF9mIPUzStsUGnZ.jpg", "series": true, "directors": [{"id": 1264682, "name": "Hikari"}, {"id": 836732, "name": "Jake Schreier"}, {"id": 1254628, "name": "Lee Sung Jin"}]},
-  {"id": "t58957s4e7", "title": "Nathan for You: Finding Frances", "date": "2017-11-09", "genres": [35, 10770], "poster": "/wR6lIIaqmZPOdtnQrvQV9XjbzDq.jpg", "directors": [{"id": 1212667, "name": "Nathan Fielder"}]}
+  {"id": "t58957s4e7", "title": "Nathan for You: Finding Frances", "date": "2017-11-09", "genres": [35, 10770], "poster": "/wR6lIIaqmZPOdtnQrvQV9XjbzDq.jpg", "directors": [{"id": 1212667, "name": "Nathan Fielder"}]},
+  // Not on TMDB at all, so these link to Letterboxd and only match your export on the exact year.
+  {"id": "lb-hermans-cure-all-tonic", "title": "Herman's Cure-All Tonic", "date": "2008-06-09", "genres": [], "short": true, "url": "https://letterboxd.com/film/hermans-cure-all-tonic/", "directors": [{"id": 1145520, "name": "Ari Aster"}]},
+  {"id": "lb-beau", "title": "Beau", "date": "2011-04-28", "genres": [], "short": true, "url": "https://letterboxd.com/film/beau/", "directors": [{"id": 1145520, "name": "Ari Aster"}]},
+  {"id": "lb-tdf-really-works", "title": "TDF Really Works", "date": "2011-01-01", "genres": [], "short": true, "url": "https://letterboxd.com/film/tdf-really-works/", "directors": [{"id": 1145520, "name": "Ari Aster"}]},
+  {"id": "lb-the-turtles-head", "title": "The Turtle's Head", "date": "2014-01-01", "genres": [], "short": true, "url": "https://letterboxd.com/film/the-turtles-head/", "directors": [{"id": 1145520, "name": "Ari Aster"}]},
+  {"id": "lb-cest-la-vie-2016", "title": "C'est la Vie", "date": "2016-08-05", "genres": [], "short": true, "url": "https://letterboxd.com/film/cest-la-vie-2016/", "directors": [{"id": 1145520, "name": "Ari Aster"}]}
 ];
 
 /* ---------- shows whose episodes Letterboxd lists as separate films ----------
@@ -405,6 +411,7 @@ async function loadEpisodes() {
   }
   put('kv', 'episodes', {v: EPISODES_VERSION, at: Date.now(), list});
 }
+const findExtra = f => extraTitles().find(x => norm(x.title) === norm(f.name) && Math.abs(yr(x.date) - f.year) <= (x.url ? 0 : 1));
 const extraTitles = () => [...EXTRA_TITLES, ...(mem.kv.get('episodes')?.list || [])];
 // For any other series: "Show: Episode" from your export.
 async function matchEpisode(f) {
@@ -507,6 +514,8 @@ async function run() {
     try { await loadEpisodes(); } catch (e) { if (e instanceof KeyError) throw e; failed++; }
     const todo = films.filter(f => {
       const m = mem.match.get(f.key);
+      const x = findExtra(f);
+      if (x && m && m.id !== x.id && m.status !== 'ignored') return true;
       return !m || ((f.movie || f.tv) && m.exact !== (f.movie || f.tv)) || (m.v !== MATCH_VERSION && ['none', 'check', 'guess'].includes(m.status));
     });
     const t1 = step('Matching films'); t1(0, todo.length);
@@ -543,7 +552,7 @@ function filmCard(f) {
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
   const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : '')))];
   if (demo) return h('div', {className: 'film'}, inner); // sample films have made-up ids
-  return h('a', {className: 'film', href: tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
+  return h('a', {className: 'film', href: f.url || tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
 }
 // Each film is listed once, under its first type that's ticked (or its first type, if none are).
 const KIND = {mini: 'Miniseries', shorts: 'Shorts', docs: 'Documentaries', tv: 'TV movies'};
