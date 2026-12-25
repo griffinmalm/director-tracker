@@ -11,7 +11,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:860px;margin:0 auto;padding:32px 16px 64px}
-h1{font-size:28px;line-height:1.2;margin:0 0 4px;letter-spacing:-.02em}
+h1{font-size:clamp(24px,6.4vw,28px);line-height:1.2;margin:0 0 4px;letter-spacing:-.02em}
 h2{font-size:19px;margin:36px 0 10px}
 h3{font-size:14px;margin:18px 0 8px;color:var(--dim);font-weight:600}
 p{margin:0 0 12px;max-width:65ch}
@@ -32,9 +32,17 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 .step h2{margin:0 0 6px}
 #drop{border:2px dashed var(--line);border-radius:8px;padding:24px;text-align:center}
 #drop.over{border-color:var(--on)}
-.filters{border-block:1px solid var(--line);padding:12px 0;margin-bottom:4px;gap:10px 20px}
-.filters label{display:flex;gap:6px;align-items:center}
-.filters input[type=number]{width:64px}
+#top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}#top h1{margin:0}#setbtn{font-size:15px;padding:6px 10px;white-space:nowrap}
+#app>p:not(#summary){margin:0 0 12px}#app>p:has(>[hidden]:only-child),#app>p:empty{display:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
+.panel h2{font-size:16px;margin:0 0 6px}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
+#lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
+#toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#toolbar h2{margin:0;flex:1 0 180px}#toolbar button,#toolbar select{font-size:15px;padding:6px 10px}
+[aria-pressed=true],[aria-expanded=true]:is(#setbtn,#filterbtn){border-color:var(--on);color:var(--on)}[aria-pressed=true]{font-weight:600}
+fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 20px}fieldset:last-child{margin:0}
+legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:600;color:var(--dim)}
+fieldset label{display:flex;gap:6px;align-items:center}fieldset input[type=number]{width:64px}
 progress{width:100%;height:10px;accent-color:var(--on)}
 .dir{border-bottom:1px solid var(--line)}
 .dir>button{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;width:100%;border:0;border-radius:0;padding:14px 0;text-align:left;align-items:center}
@@ -56,20 +64,20 @@ a.film{color:inherit;text-decoration:none}a.film:hover{text-decoration:underline
 .aslist .films{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 24px}
 .aslist .film{font-size:15px;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .body{padding:0 0 20px}
-#saving{margin-top:12px}#saving p{margin:10px 0}
 .fix{border-bottom:1px solid var(--line);padding:10px 0}
-details>summary{cursor:pointer;font-weight:600}
+details>summary{cursor:pointer;font-weight:600}footer summary{margin-bottom:8px}
 footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 #results{margin-top:10px}
 </style>
 </head>
 <body>
 <main>
-<h1>Director Tracker</h1>
-<p class="dim">How much of each director's filmography you've seen, from your Letterboxd history.</p>
+<div id="top"><h1>Director Tracker</h1><button id="setbtn" aria-expanded="false" aria-controls="settings" hidden>Settings</button></div>
+<p id="tagline" class="dim">How much of each director's filmography you've seen, from your Letterboxd history.</p>
 <p id="linkmsg" class="warn small" role="status"></p>
 
 <section id="setup">
+  <p><button id="back" hidden>Back to the list</button></p>
   <div class="step">
     <h2>1. Your Letterboxd username (optional)</h2>
     <p class="small">With this, films you log in your diary show up here by themselves. Your account needs to be public.</p>
@@ -102,48 +110,63 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 </section>
 
 <section id="app" hidden>
+  <div id="settings" class="panel" hidden>
+    <h2>Letterboxd</h2>
+    <p id="diarybox" class="small" role="status"></p>
+    <button id="again">Change file or username</button>
+    <div id="saving">
+      <h2></h2>
+      <div id="saveoff">
+        <p class="small">Save your films online to open them on your other devices, or get them back if this browser forgets them. You'll get a private link. There's no account or password.</p>
+        <button id="savestart">Save online and get my link</button>
+      </div>
+      <div id="saveon">
+        <p class="small">This is your private link. Keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</p>
+        <div class="row"><input id="savelink" class="grow" type="text" readonly aria-label="Your private link"><button id="savecopy">Copy link</button></div>
+        <p class="small" style="margin-top:12px"><button id="savedelete" class="link">Delete my online copy</button></p>
+      </div>
+      <p id="savemsg" class="small" role="status"></p>
+    </div>
+  </div>
   <p id="summary"></p>
-  <div id="notice" class="warn small" role="status"></div>
-  <div class="row"><button id="again">Change file or username</button><button id="retry" hidden>Try again</button></div>
-  <p id="diarybox" class="small dim" role="status" style="margin-top:12px"></p>
-  <details id="saving"><summary></summary>
-    <div id="saveoff">
-      <p class="small">Save your films online to open them on your other devices, or get them back if this browser forgets them. You'll get a private link. There's no account or password.</p>
-      <button id="savestart">Save online and get my link</button>
-    </div>
-    <div id="saveon">
-      <p class="small">This is your private link. Keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</p>
-      <div class="row"><input id="savelink" class="grow" type="text" readonly aria-label="Your private link"><button id="savecopy">Copy link</button></div>
-      <p class="small" style="margin-top:12px"><button id="savedelete" class="link">Delete my online copy</button></p>
-    </div>
-    <p id="savemsg" class="small" role="status"></p>
-  </details>
+  <p><button id="leave" hidden>Use my own films</button></p>
+  <p id="notice" class="warn small" role="status"></p>
+  <p><button id="retry" hidden>Try again</button></p>
+  <p id="savewarn" class="warn small" hidden><span></span> <button id="saveopen" class="link">Open settings</button></p>
+  <details id="fixes" hidden><summary></summary><div></div></details>
 
-  <h2><label for="q">Look up a director</label></h2>
-  <form id="lookup" class="row"><input id="q" type="search" class="grow" placeholder="Any director's name" autocomplete="off"><button>Look up</button></form>
+  <form id="lookup"><input id="q" type="search" aria-label="Look up any director" placeholder="Look up any director" autocomplete="off"><button>Look up</button></form>
   <div id="results" aria-live="polite"></div>
 
-  <h2>Your directors</h2>
-  <div class="row filters">
-    <label>Sort by <select id="sort"><option value="seen">Films seen</option><option value="pct">Percent seen</option><option value="left">Fewest left</option></select></label>
-    <label>At least <input id="min" type="number" min="1" max="50" value="3"> films made</label>
-    <label>Show films as <select id="view"><option value="posters">Posters</option><option value="list">List</option></select></label>
-    <button id="hidedone">Hide completed</button>
-    <button id="onlyfeatures">Features only</button>
-    <label><input id="shorts" type="checkbox" checked> Count shorts</label>
-    <label><input id="docs" type="checkbox" checked> Count documentaries</label>
-    <label><input id="tv" type="checkbox" checked> Count TV movies</label>
-    <label><input id="mini" type="checkbox" checked> Count miniseries</label>
+  <div id="toolbar">
+    <h2>Your directors</h2>
+    <select id="sort" aria-label="Sort by"><option value="seen">Most seen</option><option value="pct">Highest %</option><option value="left">Fewest left</option></select>
+    <button id="onlyfeatures" aria-pressed="false">Features only</button>
+    <button id="filterbtn" aria-expanded="false" aria-controls="filters">Filters</button>
+  </div>
+  <div id="filters" class="panel" hidden>
+    <fieldset><legend>Count, along with features</legend>
+      <label><input id="shorts" type="checkbox" checked> Shorts</label>
+      <label><input id="docs" type="checkbox" checked> Documentaries</label>
+      <label><input id="tv" type="checkbox" checked> TV movies</label>
+      <label><input id="mini" type="checkbox" checked> Miniseries</label>
+    </fieldset>
+    <fieldset><legend>Directors</legend>
+      <label>At least <input id="min" type="number" min="1" max="50" value="3"> films made</label>
+      <label><input id="hidedone" type="checkbox"> <span id="hidelabel">Hide completed</span></label>
+    </fieldset>
+    <fieldset><legend>Films</legend>
+      <label>Show as <select id="view"><option value="posters">Posters</option><option value="list">List</option></select></label>
+    </fieldset>
   </div>
   <div id="list"></div>
   <p style="margin-top:16px"><button id="more" hidden>Show more</button></p>
-  <details id="fixes" hidden style="margin-top:28px"><summary></summary><div></div></details>
 </section>
 
-<footer class="dim small">
+<footer class="dim small"><details id="about" open><summary>About and privacy</summary>
   <p>Shorts are films under 40 minutes. When TMDB doesn't list a runtime, the film counts as a feature.</p>
   <p>Your films, username and results stay in this browser unless you choose to save them online. Saved copies are locked, and only your private link opens them. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. What it finds out about films and directors is shared with everyone who uses the site, but it doesn't keep a record of who asked. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-</footer>
+</details></footer>
 </main>
 <script>
 'use strict';
@@ -533,11 +556,12 @@ const sync = () => inLine(async () => {
 function renderSaving() {
   const save = mem.kv.get('save');
   $('saving').hidden = demo;
+  $('setbtn').textContent = save || demo ? 'Settings' : 'Save & settings';
   $('saving').firstElementChild.textContent = !save ? 'Save online' : saveBad ? 'Not saved online' : 'Saved online';
   $('saveoff').hidden = !!save; $('saveon').hidden = !save;
   $('savelink').value = save ? location.href.split('#')[0] + '#list=' + save.secret : '';
   $('savemsg').className = saveBad ? 'small warn' : 'small'; $('savemsg').textContent = saveNote;
-  if (saveBad) $('saving').open = true;
+  $('savewarn').hidden = demo || !saveBad || !$('settings').hidden; $('savewarn').firstElementChild.textContent = saveNote;
 }
 $('savestart').onclick = async e => {
   const b = e.target; b.disabled = true; $('savemsg').textContent = 'Saving…';
@@ -587,7 +611,15 @@ async function openLink() {
 window.addEventListener('hashchange', async () => { if (await openLink()) maybeRun(); });
 
 /* ---------- drawing ---------- */
-function view(v) { for (const s of ['setup', 'work', 'app']) $(s).hidden = s !== v; }
+function view(v) {
+  for (const s of ['setup', 'work', 'app']) $(s).hidden = s !== v;
+  $('tagline').hidden = v === 'app';
+  $('setbtn').hidden = v !== 'app' || demo;
+  $('about').open = v === 'setup';
+  panel('settings', false); panel('filters', false);
+}
+const PANELS = {settings: 'setbtn', filters: 'filterbtn'};
+function panel(id, open) { $(id).hidden = !open; $(PANELS[id]).setAttribute('aria-expanded', String(open)); }
 const pctText = s => !s.counted.length ? 'n/a' : (s.pct === 1 ? 100 : Math.min(99, Math.round(s.pct * 100))) + '%';
 
 function face(d) {
@@ -646,15 +678,14 @@ function dirRow(s, prefix) {
   return h('div', {className: 'dir'}, btn, box);
 }
 
-let looked = null, hideDone = false;
+let looked = null;
 function render() {
-  const seen = watchedIds(), min = Math.max(1, +$('min').value || 1);
+  const seen = watchedIds(), min = Math.max(1, +$('min').value || 1), hideDone = $('hidedone').checked;
   const mine = demo ? new Set(demoDirs.keys()) : new Set(myDirectorIds());
   let all = [...mine].map(id => dirs().get(id)).filter(Boolean).map(d => score(d, seen)).filter(s => s.have.length && s.counted.length >= min);
   const done = all.filter(s => s.pct === 1).length;
   $('summary').textContent = (demo ? 'Sample data. ' : '') + `${(demo ? seen.size : films.length).toLocaleString()} films watched. ${done} of ${all.length.toLocaleString()} directors with ${min}+ films completed.`;
-  $('hidedone').textContent = `${hideDone ? 'Show' : 'Hide'} completed (${done})`;
-  $('hidedone').disabled = !done && !hideDone;
+  $('hidelabel').textContent = `Hide completed (${done})`;
   if (hideDone) all = all.filter(s => s.pct < 1);
   const by = {pct: (a, b) => b.pct - a.pct || b.counted.length - a.counted.length, seen: (a, b) => b.have.length - a.have.length || b.pct - a.pct, left: (a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length}[$('sort').value];
   all.sort((a, b) => by(a, b) || a.d.name.localeCompare(b.d.name));
@@ -663,9 +694,12 @@ function render() {
   if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
   $('diarybox').textContent = demo ? '' : diaryNote;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
-  $('retry').hidden = !failed;
+  $('retry').hidden = demo || !failed; $('leave').hidden = !demo;
   $('app').classList.toggle('aslist', $('view').value === 'list');
-  $('onlyfeatures').textContent = TYPE_BOXES.some(id => $(id).checked) ? 'Features only' : 'Count everything';
+  const types = TYPE_BOXES.filter(id => $(id).checked).length;
+  $('onlyfeatures').setAttribute('aria-pressed', String(!types));
+  const active = (types > 0 && types < TYPE_BOXES.length) + (min !== 3) + hideDone;
+  $('filterbtn').textContent = active ? `Filters (${active})` : 'Filters';
   renderFixes(); renderSaving();
 }
 function renderFixes() {
@@ -758,7 +792,11 @@ document.ondrop = e => e.preventDefault();
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); takeFile(e.dataTransfer.files[0]); };
-$('again').onclick = () => { $('user').value = username(); $('usermsg').textContent = ''; view('setup'); };
+$('again').onclick = $('leave').onclick = () => { $('user').value = username(); $('usermsg').textContent = ''; $('back').hidden = !demo && !exported.length; view('setup'); };
+$('back').onclick = () => { view('app'); render(); };
+$('setbtn').onclick = () => { panel('settings', $('settings').hidden); renderSaving(); };
+$('filterbtn').onclick = () => panel('filters', $('filters').hidden);
+$('saveopen').onclick = () => { panel('settings', true); renderSaving(); $('settings').scrollIntoView({block: 'nearest'}); };
 $('retry').onclick = run;
 
 const TYPE_BOXES = ['shorts', 'docs', 'tv', 'mini'];
@@ -766,7 +804,7 @@ const TYPE_BOXES = ['shorts', 'docs', 'tv', 'mini'];
 let filterTimer = 0;
 function filtersChanged() {
   if (!demo) {
-    put('kv', 'filters', {sort: $('sort').value, min: $('min').value, hideDone, count: TYPE_BOXES.filter(id => $(id).checked), view: $('view').value});
+    put('kv', 'filters', {sort: $('sort').value, min: $('min').value, hideDone: $('hidedone').checked, count: TYPE_BOXES.filter(id => $(id).checked), view: $('view').value});
     put('kv', 'filtersAt', Date.now());
     clearTimeout(filterTimer); filterTimer = setTimeout(sync, 1500); // save once, after the last change
   }
@@ -774,17 +812,16 @@ function filtersChanged() {
 }
 function restoreFilters() {
   const f = mem.kv.get('filters') || {sort: 'seen', min: '3', hideDone: false, count: TYPE_BOXES};
-  $('sort').value = f.sort; $('min').value = f.min || '3'; hideDone = f.hideDone; $('view').value = f.view || 'posters';
+  $('sort').value = f.sort; $('min').value = f.min || '3'; $('hidedone').checked = f.hideDone; $('view').value = f.view || 'posters';
   for (const id of TYPE_BOXES) $(id).checked = f.count.includes(id);
 }
-$('hidedone').onclick = () => { hideDone = !hideDone; filtersChanged(); };
 $('onlyfeatures').onclick = () => {
   const all = !TYPE_BOXES.some(id => $(id).checked); // already features only, so bring everything back
   for (const id of TYPE_BOXES) $(id).checked = all;
   filtersChanged();
 };
 $('more').onclick = () => { shown += 50; render(); };
-for (const id of ['sort', 'min', 'view', ...TYPE_BOXES]) $(id).addEventListener('input', filtersChanged);
+for (const id of ['sort', 'min', 'view', 'hidedone', ...TYPE_BOXES]) $(id).addEventListener('input', filtersChanged);
 
 /* ---------- sample data, from sample.js ---------- */
 $('demo').onclick = async e => {
