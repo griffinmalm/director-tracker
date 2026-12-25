@@ -473,7 +473,7 @@ function dirRow(s, prefix) {
     const group = (t, a) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(filmCard))] : [];
     const url = letterboxdUrl(d);
     if (url) box.append(h('a', {className: 'small', href: url, target: '_blank', rel: 'noopener'}, `${d.name} on Letterboxd`));
-    box.append(...byKind('Left to watch', left, uncounted), ...byKind('Seen', have, uncountedSeen), ...group('Lost films, not counted', d.films.filter(f => isLost(d, f))));
+    box.append(...byKind('Left to watch', left, uncounted), ...byKind('Seen', have, uncountedSeen), ...group('Lost films, not counted', d.films.filter(f => isLost(d, f)).sort((a, b) => a.date < b.date ? -1 : 1)));
     if (!box.querySelector('.films')) box.append(h('p', {className: 'dim', style: 'margin-top:12px'}, 'No films by this director match your filters.'));
   };
   if (open.has(id)) fill();
@@ -561,7 +561,7 @@ $('keyform').onsubmit = async e => {
   msg.className = 'small'; msg.textContent = 'Checking…';
   try {
     await tmdb('/configuration', {}, k);
-    key = k; try { localStorage.setItem('tmdbKey', k); } catch {}
+    key = k; put('kv', 'tmdbKey', k); try { localStorage.setItem('tmdbKey', k); } catch {}
     $('key').value = ''; msg.textContent = 'Key saved.'; maybeRun();
   } catch (x) { msg.className = 'small warn'; msg.textContent = x.message; }
 };
@@ -612,6 +612,8 @@ $('demo').onclick = () => {
 
 (async () => {
   await openDb();
+  // Browsers sometimes return an empty localStorage after a quick reload, so the key is kept in the database too.
+  if (key) { if (mem.kv.get('tmdbKey') !== key) put('kv', 'tmdbKey', key); } else key = mem.kv.get('tmdbKey') || '';
   if (key) $('keymsg').textContent = 'A key is already saved.';
   films = mem.kv.get('films') || [];
   maybeRun();
