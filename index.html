@@ -125,7 +125,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 'use strict';
 const $ = id => document.getElementById(id);
 const API = 'https://api.themoviedb.org/3', IMG = 'https://image.tmdb.org/t/p/';
-const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 4;
+const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 5;
 // Raise DIR_VERSION to make browsers reload saved filmographies, MATCH_VERSION to retry missing or uncertain matches.
 
 function h(tag, props = {}, ...kids) {
@@ -261,6 +261,8 @@ function isMiniseries(id) {
 }
 async function matchFilm(f) {
   const want = norm(f.name);
+  const extra = EXTRA_TITLES.find(x => norm(x.title) === want && Math.abs(yr(x.date) - f.year) <= 1);
+  if (extra) return {...extra, year: yr(extra.date), status: 'ok', v: MATCH_VERSION};
   const exact = m => norm(m.title) === want || norm(m.original_title) === want;
   const gap = m => f.year ? Math.abs(yr(m.release_date) - f.year) : 0;
   let res = f.year ? (await tmdb('/search/movie', {query: f.name, primary_release_year: f.year}))?.results || [] : [];
@@ -362,6 +364,15 @@ const LOST_FILMS = {
   'Sofia Coppola': ['Bed, Bath and Beyond'],
 };
 
+/* ---------- extra titles: on Letterboxd, but not a film or miniseries on TMDB ----------
+   Ids are TMDB's show, season and episode numbers. Genre 10770 lists a title under TV movies. */
+const EXTRA_TITLES = [
+  {"id": "t114655s1", "title": "The Curse", "date": "2023-11-12", "genres": [35, 18], "poster": "/k2qJPaGFdyFXEEJpwG5HrmeNpjv.jpg", "series": true, "directors": [{"id": 1212667, "name": "Nathan Fielder"}, {"id": 558860, "name": "David Zellner"}, {"id": 133356, "name": "Nathan Zellner"}]},
+  {"id": "t80730s1", "title": "Who Is America?", "date": "2018-07-15", "genres": [35], "poster": "/c9mfeInTpaaft7FzbeAdTj1eCAt.jpg", "series": true, "directors": [{"id": 6730, "name": "Sacha Baron Cohen"}, {"id": 1739469, "name": "Payman Benz"}, {"id": 1468878, "name": "Todd Schulman"}, {"id": 6733, "name": "Dan Mazer"}, {"id": 1665469, "name": "Daniel Gray Longino"}, {"id": 1212667, "name": "Nathan Fielder"}]},
+  {"id": "t154385s1", "title": "BEEF", "date": "2023-04-05", "genres": [35, 18], "poster": "/qmj4lGU9WSJgFF9mIPUzStsUGnZ.jpg", "series": true, "directors": [{"id": 1264682, "name": "Hikari"}, {"id": 836732, "name": "Jake Schreier"}, {"id": 1254628, "name": "Lee Sung Jin"}]},
+  {"id": "t58957s4e7", "title": "Nathan for You: Finding Frances", "date": "2017-11-09", "genres": [35, 10770], "poster": "/wR6lIIaqmZPOdtnQrvQV9XjbzDq.jpg", "directors": [{"id": 1212667, "name": "Nathan Fielder"}]}
+];
+
 /* ---------- Letterboxd pages ----------
    The address is made from the director's name. When several people share a name, Letterboxd adds
    a number, so list those here: TMDB person id, then the end of the Letterboxd address. */
@@ -399,7 +410,7 @@ const myDirectorIds = () => films.map(f => mem.match.get(f.key)).filter(m => m &
 const typesOf = f => [f.series && 'mini', f.short && 'shorts', f.genres.includes(DOC) && 'docs', f.genres.includes(TVM) && 'tv'].filter(Boolean);
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
-  const extra = mySeries.filter(m => m.directors.some(x => x.id === d.id) && !d.films.some(f => f.id === m.id));
+  const extra = [...EXTRA_TITLES, ...mySeries].filter(m => m.directors.some(x => x.id === d.id) && !d.films.some(f => f.id === m.id));
   const released = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)))
     .sort((a, b) => a.date < b.date ? -1 : 1);
   const counted = released.filter(f => {
@@ -443,10 +454,10 @@ function face(d) {
   i.onerror = () => i.replaceWith(initials());
   return i;
 }
-// Film ids are numbers; series look like t123, or t123s2 for one season.
+// Film ids are numbers; series look like t123, or t123s2 for one season, or t123s2e4 for one episode.
 function tmdbUrl(id) {
-  const [, show, season] = String(id).match(/^t(\d+)(?:s(\d+))?$/) || [];
-  return 'https://www.themoviedb.org/' + (show ? `tv/${show}${season ? '/season/' + season : ''}` : 'movie/' + id);
+  const [, show, season, episode] = String(id).match(/^t(\d+)(?:s(\d+))?(?:e(\d+))?$/) || [];
+  return 'https://www.themoviedb.org/' + (show ? `tv/${show}${season ? '/season/' + season : ''}${episode ? '/episode/' + episode : ''}` : 'movie/' + id);
 }
 function filmCard(f) {
   const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
