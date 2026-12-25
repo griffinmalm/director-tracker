@@ -392,12 +392,17 @@ function watchedIds() {
   return new Set(films.map(f => mem.match.get(f.key)).filter(m => m?.id && m.status !== 'guess').map(m => m.id));
 }
 const myDirectorIds = () => films.map(f => mem.match.get(f.key)).filter(m => m && m.status !== 'guess').flatMap(m => m.directors.map(d => d.id));
+// The checkboxes a film belongs to. It can have several, such as a documentary made for TV.
+const typesOf = f => [f.series && 'mini', f.short && 'shorts', f.genres.includes(DOC) && 'docs', f.genres.includes(TVM) && 'tv'].filter(Boolean);
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
   const extra = mySeries.filter(m => m.directors.some(x => x.id === d.id) && !d.films.some(f => f.id === m.id));
   const released = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)))
     .sort((a, b) => a.date < b.date ? -1 : 1);
-  const counted = released.filter(f => ($('shorts').checked || !f.short) && ($('docs').checked || !f.genres.includes(DOC)) && ($('tv').checked || !f.genres.includes(TVM)) && ($('mini').checked || !f.series));
+  const counted = released.filter(f => {
+    const t = typesOf(f);
+    return !t.length || t.some(id => $(id).checked); // plain features always count
+  });
   const uncounted = released.filter(f => !counted.includes(f));
   const have = counted.filter(f => seen.has(f.id));
   return {d, counted, have, uncounted: uncounted.filter(f => !seen.has(f.id)), uncountedSeen: uncounted.filter(f => seen.has(f.id)), left: counted.filter(f => !seen.has(f.id)), pct: counted.length ? have.length / counted.length : 0};
@@ -448,9 +453,10 @@ function filmCard(f) {
   if (demo) return h('div', {className: 'film'}, inner); // sample films have made-up ids
   return h('a', {className: 'film', href: tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
 }
-// Each film goes in one group. A short documentary is grouped with the shorts.
+// Each film is listed once, under its first type that's ticked (or its first type, if none are).
+const KIND = {mini: 'Miniseries', shorts: 'Shorts', docs: 'Documentaries', tv: 'TV movies'};
 const KINDS = ['Features', 'Shorts', 'Documentaries', 'TV movies', 'Miniseries'];
-const kind = f => f.series ? 'Miniseries' : f.short ? 'Shorts' : f.genres.includes(DOC) ? 'Documentaries' : f.genres.includes(TVM) ? 'TV movies' : 'Features';
+const kind = f => { const t = typesOf(f); return KIND[t.find(id => $(id).checked) || t[0]] || 'Features'; };
 function byKind(title, counted, uncounted) {
   const cards = a => h('div', {className: 'films'}, a.map(filmCard)), of = (a, k) => a.filter(f => kind(f) === k);
   const out = KINDS.flatMap(k => {
