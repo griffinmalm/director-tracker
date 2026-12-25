@@ -48,6 +48,7 @@ h4{font-size:15px;margin:14px 0 8px}
 .more{margin-top:14px;font-size:15px}.more .films{margin-top:10px}
 .films{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px;padding-bottom:4px}
 .film{font-size:13px;line-height:1.35;min-width:0}
+a.film{color:inherit;text-decoration:none}a.film:hover{text-decoration:underline}
 .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--off);margin-bottom:5px}
 .poster.none{display:flex;align-items:flex-end;padding:8px;font-weight:600;overflow:hidden;overflow-wrap:anywhere}
 .body{padding:0 0 20px}
@@ -434,11 +435,18 @@ function face(d) {
   i.onerror = () => i.replaceWith(initials());
   return i;
 }
+// Film ids are numbers; series look like t123, or t123s2 for one season.
+function tmdbUrl(id) {
+  const [, show, season] = String(id).match(/^t(\d+)(?:s(\d+))?$/) || [];
+  return 'https://www.themoviedb.org/' + (show ? `tv/${show}${season ? '/season/' + season : ''}` : 'movie/' + id);
+}
 function filmCard(f) {
   const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
-  return h('div', {className: 'film'}, p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : ''))));
+  const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : '')))];
+  if (demo) return h('div', {className: 'film'}, inner); // sample films have made-up ids
+  return h('a', {className: 'film', href: tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
 }
 // Each film goes in one group. A short documentary is grouped with the shorts.
 const KINDS = ['Features', 'Shorts', 'Documentaries', 'TV movies', 'Miniseries'];
