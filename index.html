@@ -472,8 +472,9 @@ const localState = () => ({
   user: username(), userAt: mem.kv.get('userAt') || 0,
   diary: username() && mem.kv.get('diaryOf') === username() ? mem.kv.get('diary') || [] : [],
   fixes: myFixes(),
+  filters: mem.kv.get('filters') || null, filtersAt: mem.kv.get('filtersAt') || 0,
 });
-// The newer export, username and corrections win. Diary films from both are kept.
+// The newer export, username, corrections and filters win. Diary films from both are kept.
 function mergeStates(remote, mine) {
   const f = mine.filmsAt > remote.filmsAt ? mine : remote, u = mine.userAt > remote.userAt ? mine : remote;
   const diary = new Map(u.diary.map(d => [d.title + '|' + d.year, d]));
@@ -483,12 +484,18 @@ function mergeStates(remote, mine) {
   }
   const all = {...remote.fixes};
   for (const [k, x] of Object.entries(mine.fixes)) if (!all[k] || x.at > all[k].at) all[k] = x;
-  return {films: f.films, filmsAt: f.filmsAt, user: u.user, userAt: u.userAt, diary: [...diary.values()], fixes: all};
+  const p = mine.filters && (!remote.filters || mine.filtersAt > remote.filtersAt) ? mine : remote; // older saved lists have no filters
+  return {films: f.films, filmsAt: f.filmsAt, user: u.user, userAt: u.userAt, diary: [...diary.values()], fixes: all, filters: p.filters || null, filtersAt: p.filtersAt || 0};
 }
 function applyState(s) {
   exported = s.films.map(([name, year, uri]) => ({key: uri || name + '|' + year, name, year, uri}));
   for (const [k, x] of Object.entries(s.fixes)) if (myFixes()[k]?.at !== x.at) put('match', k, x.rec);
   for (const [k, v] of Object.entries({films: exported, filmsAt: s.filmsAt, user: s.user, userAt: s.userAt, diaryOf: s.user, diary: s.diary, fixes: s.fixes})) put('kv', k, v);
+  if (s.filters && JSON.stringify(s.filters) !== JSON.stringify(mem.kv.get('filters'))) {
+    put('kv', 'filters', s.filters);
+    if (!demo) { restoreFilters(); if (!$('app').hidden) render(); }
+  }
+  put('kv', 'filtersAt', s.filtersAt || 0);
 }
 let saveNote = '', saveBad = false, line = Promise.resolve();
 const inLine = job => line = line.then(job, job); // one at a time
@@ -750,9 +757,14 @@ $('again').onclick = () => { $('user').value = username(); $('usermsg').textCont
 $('retry').onclick = run;
 
 const TYPE_BOXES = ['shorts', 'docs', 'tv', 'mini'];
-// Filters are remembered in this browser. Changes made while looking at the sample aren't.
+// Filters are remembered, and saved online with the films. Changes made while looking at the sample aren't.
+let filterTimer = 0;
 function filtersChanged() {
-  if (!demo) put('kv', 'filters', {sort: $('sort').value, min: $('min').value, hideDone, count: TYPE_BOXES.filter(id => $(id).checked)});
+  if (!demo) {
+    put('kv', 'filters', {sort: $('sort').value, min: $('min').value, hideDone, count: TYPE_BOXES.filter(id => $(id).checked)});
+    put('kv', 'filtersAt', Date.now());
+    clearTimeout(filterTimer); filterTimer = setTimeout(sync, 1500); // save once, after the last change
+  }
   shown = 50; render();
 }
 function restoreFilters() {
