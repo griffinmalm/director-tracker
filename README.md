@@ -4,13 +4,11 @@ Shows how much of each director's filmography you've seen, using your Letterboxd
 
 Open the site: https://griffinmalm.github.io/director-tracker/
 
-You need:
+You need your Letterboxd export (Settings, Data, Export your data). If you also enter your Letterboxd username, films you log in your diary are added by themselves.
 
-1. A free [TMDB API key](https://www.themoviedb.org/settings/api)
-2. Your Letterboxd export (Settings, Data, Export your data)
+## How it works
 
-The whole app is `index.html`. Your key and film history stay in your browser. Film titles and director names are sent to TMDB to look them up.
-
-A scheduled job (`.github/workflows/diary.yml`) saves recent films from the diary of the user in `letterboxd-username.txt` to `diary.json`. The app adds them if you tick the diary box.
+- `index.html` is the whole app. Films, username and results stay in the visitor's browser.
+- `worker/worker.js` is a Cloudflare Worker that reads Letterboxd diary feeds and does the TMDB lookups. It needs a secret called `TMDB_KEY`. To test it, open `/check?user=name` on its address.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
