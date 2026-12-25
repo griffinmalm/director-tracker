@@ -1,13 +1,18 @@
 // Cloudflare Worker behind Director Tracker, so visitors don't need their own TMDB key.
 //   /check?user=name        is everything set up? (open this in a browser)
 //   /diary?user=name        that person's recent Letterboxd diary films
-//   /tmdb/...               the TMDB lookups the app needs, and nothing else
-//   /runtimes?ids=1,2       runtimes for up to 40 films in one request
-//   /types?ids=1,2          show types for up to 40 shows in one request
+//   /films                  POST a list of films, get their TMDB matches and directors
+//   /directors              POST a list of TMDB person ids, get their filmographies
+//   /episodes?n=0           episodes of the shows Letterboxd lists one by one
+//   /tmdb/...               a few plain TMDB lookups (the app now only needs search/person;
+//                           the rest, /runtimes and /types are for older copies of the page)
 //   /saved/ID               GET, PUT or DELETE one person's saved list
 // Needs a secret called TMDB_KEY, and a D1 database bound as DB and set up with worker/schema.sql.
 // Saved lists are locked by the visitor's browser. The key is in their private link, which never
-// comes here, so they can't be read from the database. Nothing else about visitors is stored.
+// comes here, so they can't be read from the database. Nothing else about visitors is stored:
+// the shared matches and filmographies don't say who asked for them.
+
+import {lookups, EPISODE_SHOWS} from './films.js';
 
 const SITE = 'https://griffinmalm.github.io'; // only pages on this site can read the answer
 const CACHE_SECONDS = 900;
@@ -101,6 +106,123 @@ async function batch(env, ids, path, field) {
   return reply(200, Object.fromEntries(pairs), 'public, max-age=3600');
 }
 
+/* ---------- film matches and filmographies, shared by everyone ----------
+   Each request answers what the database has, then works out as many of the rest as fits.
+   Answers are in the order asked: null means ask again, false means TMDB doesn't have it. */
+const MATCH_VERSION = 1, DIR_VERSION = 1; // raise these when films.js changes, so shared results are worked out again
+const DAY = 86400000, MAX_LOOKUPS = 46; // lookups per request: the free plan allows 50
+class Busy extends Error {}
+class BadKey extends Error {}
+
+class UsedUp extends Error {}
+
+// Looks things up on TMDB, up to the limit for one request.
+function counted(env) {
+  const get = async (path, params) => {
+    if (get.left < 1) throw new UsedUp();
+    get.left--;
+    const r = await tmdb(env, path, params).catch(() => { throw new Busy(); });
+    if (r.ok) return r.json();
+    await r.body?.cancel();
+    if (r.status === 404) return null;
+    throw r.status === 401 ? new BadKey() : r.status === 429 || r.status >= 500 ? new Busy() : Error('TMDB returned ' + r.status);
+  };
+  get.left = MAX_LOOKUPS;
+  return get;
+}
+// The shared results are a shortcut, so if the database fails, carry on without them.
+async function shared(env, sql, ...values) {
+  try { return (await env.DB.prepare(sql).bind(...values).all()).results; } catch { return []; }
+}
+const raw = items => new Response(`[${items.join(',')}]`, {headers: {
+  'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': SITE, 'cache-control': 'no-store'}});
+const stopped = e => e instanceof BadKey ? reply(503, {error: "The site's TMDB key isn't working."}) : reply(503, {error: 'TMDB is busy. Try again.'});
+async function readList(request, max, valid) {
+  if (+request.headers.get('content-length') > 100000) return null;
+  let list;
+  try { list = JSON.parse(await request.text()); } catch { return null; }
+  return Array.isArray(list) && list.length && list.length <= max && list.every(valid) ? list : null;
+}
+const whole = n => Number.isInteger(n) && n >= 0 && n < 1e10;
+
+async function films(request, env) {
+  const list = await readList(request, 100, f => Array.isArray(f) && f.length === 5 && typeof f[0] === 'string' && f[0].length <= 300
+    && f.slice(1).every(whole) && (f[0] || f[2] || f[3]));
+  if (!list) return reply(400, {error: 'Send up to 100 films.'});
+  const keys = list.map(f => JSON.stringify(f)), now = Date.now();
+  const have = new Map((await shared(env, 'SELECT key, data FROM matches WHERE key IN (SELECT value FROM json_each(?)) AND v = ? AND expires > ?',
+    JSON.stringify(keys), MATCH_VERSION, now)).map(r => [r.key, r.data]));
+  const get = counted(env), {film} = lookups(get), fresh = [];
+  let error = null;
+  for (const [i, [name, year, movie, tv, season]] of list.entries()) {
+    if (have.has(keys[i])) continue;
+    if (get.left < 20) break; // most films need 2 to 6
+    const first = get.left === MAX_LOOKUPS;
+    let rec;
+    try { rec = await film({name, year, movie, tv, season}); } catch (e) {
+      if (e instanceof Busy || e instanceof BadKey) { error = e; break; }
+      if (e instanceof UsedUp && !first) break; // it goes first next time, with the whole allowance
+      rec = {failed: true};
+    }
+    have.set(keys[i], JSON.stringify(rec));
+    // Films nobody could match aren't kept, so the database only holds titles that TMDB has.
+    if (rec && !rec.failed && rec.status !== 'none') fresh.push([keys[i], now + (rec.status === 'ok' ? 90 : 7) * DAY, JSON.stringify(rec)]);
+  }
+  if (fresh.length) await shared(env, `INSERT INTO matches (key, v, expires, data) SELECT value ->> 0, ?, value ->> 1, value ->> 2 FROM json_each(?) WHERE true
+    ON CONFLICT (key) DO UPDATE SET v = excluded.v, expires = excluded.expires, data = excluded.data`, MATCH_VERSION, JSON.stringify(fresh));
+  if (error && !have.size) return stopped(error);
+  return raw(keys.map(k => have.get(k) ?? 'null'));
+}
+
+async function directors(request, env) {
+  const list = await readList(request, 25, n => whole(n) && n > 0);
+  if (!list) return reply(400, {error: 'Send up to 25 ids.'});
+  const now = Date.now(), have = new Map(), old = new Map();
+  for (const r of await shared(env, 'SELECT id, v, done, expires, data FROM directors WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(list)))
+    r.done && r.v === DIR_VERSION && r.expires > now ? have.set(r.id, r.data) : old.set(r.id, r);
+  const get = counted(env), {startDirector, continueDirector} = lookups(get);
+  let error = null, worked = false;
+  for (const id of new Set(list)) {
+    if (have.has(id)) continue;
+    if (get.left < 2 || error) break;
+    try {
+      const row = old.get(id), before = row && JSON.parse(row.data);
+      // Carry on with one that's partly done. Otherwise start again, reusing runtimes that are already known.
+      const d = row && !row.done && row.v === DIR_VERSION && row.expires > now ? before : await startDirector(id, before);
+      if (!d) { have.set(id, 'false'); continue; }
+      const waiting = d.todo.length;
+      error = await continueDirector(d, get.left);
+      if (error && !(error instanceof Busy || error instanceof BadKey)) { have.set(id, '{"failed":true}'); error = null; continue; }
+      if (d.todo.length < waiting || !waiting) worked = true;
+      const done = !d.todo.length;
+      if (done) { delete d.todo; d.at = now; }
+      const data = JSON.stringify(d);
+      const kept = await shared(env, `INSERT INTO directors (id, v, done, expires, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE
+        SET v = excluded.v, done = excluded.done, expires = excluded.expires, data = excluded.data RETURNING id`, id, DIR_VERSION, +done, now + (done ? 30 : 1) * DAY, data);
+      if (done) have.set(id, data);
+      else if (!kept.length) return reply(503, {error: "The database isn't answering, so long filmographies can't be loaded."});
+    } catch (e) {
+      if (e instanceof Busy || e instanceof BadKey) { error = e; break; }
+      have.set(id, '{"failed":true}');
+    }
+  }
+  if (error && !have.size && !worked) return stopped(error);
+  return raw(list.map(id => have.get(id) ?? 'null'));
+}
+
+async function episodes(env, n) {
+  const id = EPISODE_SHOWS[/^\d{1,3}$/.test(n) ? n : -1], key = 'episodes ' + id, now = Date.now();
+  if (!id) return reply(404, {error: 'No more shows.'});
+  const [row] = await shared(env, 'SELECT data FROM matches WHERE key = ? AND v = ? AND expires > ?', key, MATCH_VERSION, now);
+  let data = row?.data;
+  if (!data) {
+    try { data = JSON.stringify(await lookups(counted(env)).episodes(id)); } catch (e) { return stopped(e); }
+    if (data !== '[]') await shared(env, 'INSERT INTO matches (key, v, expires, data) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET v = excluded.v, expires = excluded.expires, data = excluded.data',
+      key, MATCH_VERSION, now + 30 * DAY, data);
+  }
+  return raw([data.slice(1, -1)]);
+}
+
 const MAX_SAVED = 5000, MAX_SIZE = 600000; // lists, and characters in each: keeps well inside the free plan
 
 async function saved(request, env, id, search) {
@@ -143,14 +265,17 @@ async function check(env, user) {
 export default {
   async fetch(request, env) {
     const {pathname, searchParams} = new URL(request.url), saving = pathname.startsWith('/saved/');
+    const lists = {'/films': films, '/directors': directors}[pathname];
     if (saving && request.method === 'OPTIONS') return new Response(null, {status: 204, headers: {
       'access-control-allow-origin': SITE, 'access-control-allow-methods': 'GET, PUT, DELETE', 'access-control-max-age': '86400'}});
-    if (request.method !== 'GET' && !(saving && /^(PUT|DELETE)$/.test(request.method))) return reply(405, {error: 'Not available.'});
+    if (lists ? request.method !== 'POST' : request.method !== 'GET' && !(saving && /^(PUT|DELETE)$/.test(request.method))) return reply(405, {error: 'Not available.'});
     try {
       if (pathname === '/check') return await check(env, searchParams.get('user'));
       // Keeps other websites off the key. Scripts can fake this, but can only reach the lookups above.
       if (request.headers.get('origin') !== SITE) return reply(403, {error: 'This only works from Director Tracker.'});
       if (pathname === '/diary') return await diary(searchParams.get('user'));
+      if (lists) return await lists(request, env);
+      if (pathname === '/episodes') return await episodes(env, searchParams.get('n') || '');
       if (pathname === '/runtimes') return await batch(env, searchParams.get('ids'), 'movie', 'runtime');
       if (pathname === '/types') return await batch(env, searchParams.get('ids'), 'tv', 'type');
       if (pathname.startsWith('/tmdb/')) return await lookup(env, pathname.slice(5), searchParams);

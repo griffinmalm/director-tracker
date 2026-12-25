@@ -133,7 +133,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 
 <footer class="dim small">
   <p>Shorts are films under 40 minutes. When TMDB doesn't list a runtime, the film counts as a feature.</p>
-  <p>Your films, username and results stay in this browser unless you choose to save them online. Saved copies are locked, and only your private link opens them. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. It doesn't keep a record of those lookups. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p>Your films, username and results stay in this browser unless you choose to save them online. Saved copies are locked, and only your private link opens them. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. What it finds out about films and directors is shared with everyone who uses the site, but it doesn't keep a record of who asked. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
 </footer>
 </main>
 <script>
@@ -142,6 +142,7 @@ const $ = id => document.getElementById(id);
 const SERVER = 'https://director-tracker.griffinmalm.workers.dev', IMG = 'https://image.tmdb.org/t/p/'; // SERVER runs worker/worker.js
 const DOC = 99, TVM = 10770, SHORT_MAX = 39, DAY = 864e5, DIR_VERSION = 3, MATCH_VERSION = 6;
 // Raise DIR_VERSION to make browsers reload saved filmographies, MATCH_VERSION to retry missing or uncertain matches.
+// If the lookups themselves change, raise the matching version in worker/worker.js too.
 
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -238,131 +239,55 @@ async function ask(path, params = {}, options) {
     await sleep(Math.max((+r.headers.get('Retry-After') || 0) * 1000, 500 * 2 ** t));
   }
 }
-const tmdb = (path, params) => ask('/tmdb' + path, params);
-// One request for many ids: path is /runtimes or /types. Returns a Map of id to value.
-async function askMany(path, ids) {
-  const out = new Map();
-  for (let i = 0; i < ids.length; i += 40)
-    for (const [id, v] of Object.entries(await ask(path, {ids: ids.slice(i, i + 40).join(',')}) || {})) out.set(+id, v);
-  return out;
+const post = (path, list) => ask(path, {}, {method: 'POST', body: JSON.stringify(list)});
+// Asks about many things at once. The server answers what it already knows and works out a few more each time,
+// giving null for the rest, so keep asking. `take` gets each item and its answer.
+async function askAll(path, items, size, take, tick) {
+  let left = items, done = 0, failed = 0, row = 0, stop = null, careful = false;
+  for (let round = 0; left.length; round++) {
+    if (round > 60) return failed + left.length;
+    const n = !round ? size : careful ? 1 : 4, chunks = [], next = [];
+    for (let i = 0; i < left.length; i += n) chunks.push(left.slice(i, i + n));
+    await Promise.all(Array.from({length: 6}, async () => {
+      for (let chunk; !stop && (chunk = chunks.shift());) {
+        let got;
+        try { got = await post(path, chunk.map(x => x.ask)); row = 0; }
+        catch (e) {
+          console.error(e);
+          if (++row >= 3) stop = e; // the server is down, so don't keep trying
+          else if (chunk.length > 1) { careful = true; next.push(...chunk); }
+          else { failed++; tick(++done, items.length); }
+          continue;
+        }
+        chunk.forEach((x, i) => {
+          if (got[i] === null) return next.push(x);
+          if (got[i]?.failed) failed++; else take(x, got[i]);
+          tick(++done, items.length);
+        });
+      }
+    }));
+    if (stop) throw stop;
+    left = next;
+  }
+  return failed;
+}
+const toAsk = f => [f.name, f.year, f.movie || 0, f.tv || 0, f.season || 0];
+// One film by its TMDB link. False if TMDB doesn't have it.
+async function filmById(f) {
+  const [got] = await post('/films', [toAsk({name: '', year: 0, ...f})]);
+  if (!got || got.failed) { if (got === false) return false; throw Error('The lookup failed. Try again.'); }
+  return got;
+}
+const freshDirector = id => { const d = mem.dir.get(id); return d?.v === DIR_VERSION && Date.now() - d.at < 30 * DAY && d; };
+const loadDirectors = (ids, tick = () => {}) => askAll('/directors', ids.filter(id => !freshDirector(id)).map(id => ({ask: id})), 25,
+  (x, d) => { if (d) put('dir', x.ask, {...d, v: DIR_VERSION}); }, tick);
+async function loadDirector(id) {
+  if (freshDirector(id)) return freshDirector(id);
+  if (await loadDirectors([id])) throw Error('The lookup failed. Try again.');
+  return mem.dir.get(id) || null;
 }
 const norm = s => { const n = (s || '').normalize('NFKD').toLowerCase().replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, ''); return n || s; };
 const yr = d => +(d || '').slice(0, 4) || 0;
-
-async function movieRecord(id, status) {
-  const m = await tmdb('/movie/' + id, {append_to_response: 'credits'});
-  if (!m) return null;
-  const ds = new Map((m.credits?.crew || []).filter(c => c.job === 'Director').map(c => [c.id, {id: c.id, name: c.name}]));
-  return {id: m.id, title: m.title, year: yr(m.release_date), directors: [...ds.values()], status};
-}
-// Miniseries ids get a "t" in front, because TMDB numbers films and TV separately.
-// Other shows need a season (Letterboxd lists Beef's first season, though TMDB calls Beef an ongoing series).
-async function seriesRecord(id, status, {year = 0, season = 0, miniOnly = false} = {}) {
-  const m = await tmdb('/tv/' + id, {append_to_response: 'aggregate_credits'});
-  if (!m || (miniOnly && m.type !== 'Miniseries')) return null;
-  const rec = (key, title, date, poster, crew) => ({id: key, title, year: yr(date), status, series: true, date: date || '', poster,
-    genres: (m.genres || []).map(g => g.id), directors: [...new Map(crew.map(c => [c.id, {id: c.id, name: c.name}])).values()]});
-  if (m.type === 'Miniseries' && !season)
-    return rec('t' + m.id, m.name, m.first_air_date, m.poster_path, (m.aggregate_credits?.crew || []).filter(c => c.jobs.some(j => j.job === 'Director')));
-  const n = season || (m.seasons || []).find(x => x.season_number > 0 && yr(x.air_date) === year)?.season_number || 1;
-  const sn = await tmdb(`/tv/${id}/season/${n}`);
-  if (!sn) return null;
-  return rec(`t${m.id}s${n}`, n > 1 ? `${m.name}: ${sn.name}` : m.name, sn.air_date, sn.poster_path || m.poster_path,
-    (sn.episodes || []).flatMap(e => e.crew || []).filter(c => c.job === 'Director'));
-}
-const seriesTypes = new Map();
-async function matchFilm(f) {
-  const want = norm(f.name);
-  const extra = findExtra(f);
-  if (extra) return {...extra, year: yr(extra.date), status: 'ok', v: MATCH_VERSION};
-  const exact = m => norm(m.title) === want || norm(m.original_title) === want;
-  const gap = m => f.year ? Math.abs(yr(m.release_date) - f.year) : 0;
-  let res = f.year ? (await tmdb('/search/movie', {query: f.name, primary_release_year: f.year}))?.results || [] : [];
-  // An obscure exact match can hide a well-known film TMDB dates a year apart, so search wider for those too.
-  if (!res.some(m => exact(m) && (m.vote_count || 0) >= 200)) res = res.concat((await tmdb('/search/movie', {query: f.name}))?.results || []);
-  res = [...new Map(res.map(m => [m.id, m])).values()];
-  const votes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0);
-  const releasedThen = async m => ((await tmdb(`/movie/${m.id}/release_dates`))?.results || [])
-    .some(c => c.release_dates.some(d => yr(d.release_date) === f.year));
-  let pick, status = 'ok', confirmed = false;
-  for (const g of [0, 1]) {
-    const c = res.filter(m => exact(m) && gap(m) === g).sort(votes);
-    if (c.length) {
-      pick = c[0];
-      // Two similarly known films with the same title and year: a person should check.
-      if (c[1] && (c[1].vote_count || 0) * 10 >= (c[0].vote_count || 0)) status = 'check';
-      break;
-    }
-  }
-  if (pick && gap(pick) === 0) {
-    const near = res.filter(m => exact(m) && gap(m) === 1).sort(votes)[0];
-    if (near && near.vote_count >= 200 && near.vote_count >= 10 * (pick.vote_count || 0) && await releasedThen(near)) { pick = near; status = 'ok'; }
-  }
-  if (!pick) {
-    // Letterboxd and TMDB can disagree on the year (festival premiere or later release), so look at every release date.
-    const same = res.filter(exact).sort(votes).slice(0, 5);
-    for (const m of same) if (await releasedThen(m)) { pick = m; confirmed = true; break; }
-    if (!pick) {
-      pick = same.filter(m => gap(m) <= 10).sort((a, b) => gap(a) - gap(b))[0] || res.find(m => gap(m) <= 1);
-      status = 'check';
-    }
-  }
-  // Letterboxd includes some miniseries, which TMDB files under TV.
-  const weak = !pick || !exact(pick) || gap(pick) > 1;
-  if (weak || (pick.vote_count || 0) < 200) {
-    const tv = ((await tmdb('/search/tv', {query: f.name}))?.results || [])
-      .filter(m => (norm(m.name) === want || norm(m.original_name) === want) && (!f.year || Math.abs(yr(m.first_air_date) - f.year) <= 1)).sort(votes);
-    for (const m of tv.slice(0, 3)) {
-      if (!weak && (m.vote_count || 0) < 10 * Math.max(1, pick.vote_count || 0)) break;
-      const rec = await seriesRecord(m.id, 'ok', {year: f.year, miniOnly: !weak || confirmed});
-      if (rec) return {...rec, v: MATCH_VERSION};
-    }
-  }
-  if (weak && !confirmed) {
-    const ep = await matchEpisode(f);
-    if (ep) return {...ep, status: 'ok', v: MATCH_VERSION};
-  }
-  if (pick && !confirmed && (!exact(pick) || gap(pick) > 1)) status = 'guess'; // wrong title or year: not counted until confirmed
-  return {...(pick && await movieRecord(pick.id, status) || {status: 'none', directors: []}), v: MATCH_VERSION};
-}
-async function loadDirector(id) {
-  const old = mem.dir.get(id);
-  if (old?.v === DIR_VERSION && Date.now() - old.at < 30 * DAY) return old;
-  const p = await tmdb('/person/' + id, {append_to_response: 'movie_credits,tv_credits'});
-  if (!p) return null;
-  const films = new Map();
-  for (const c of p.movie_credits?.crew || []) if (c.job === 'Director')
-    films.set(c.id, {id: c.id, title: c.title, date: c.release_date || '', genres: c.genre_ids || [], video: !!c.video, poster: c.poster_path, short: false});
-  // Credits don't include runtimes, and TMDB's runtime search mislabels some features, so ask for them separately.
-  const known = new Map((old?.films || []).filter(f => f.runtime).map(f => [f.id, f.runtime]));
-  const dated = [...films.values()].filter(f => f.date);
-  const fresh = await askMany('/runtimes', dated.filter(f => !known.has(f.id)).map(f => f.id));
-  for (const f of dated) {
-    f.runtime = known.get(f.id) || fresh.get(f.id) || 0;
-    f.short = f.runtime > 0 && f.runtime <= SHORT_MAX;
-  }
-  const titles = new Set([...films.values()].map(f => norm(f.title)));
-  const shows = new Map((p.tv_credits?.crew || []).filter(c => c.job === 'Director' && c.first_air_date).map(c => [c.id, c]));
-  const candidates = [...shows.values()].filter(c => !titles.has(norm(c.name))); // same title as a film: usually a recut of it
-  for (const [i, type] of await askMany('/types', candidates.filter(c => !seriesTypes.has(c.id)).map(c => c.id))) seriesTypes.set(i, type);
-  for (const c of candidates) if (seriesTypes.get(c.id) === 'Miniseries')
-    films.set('t' + c.id, {id: 't' + c.id, title: c.name, date: c.first_air_date, genres: c.genre_ids || [], poster: c.poster_path, short: false, series: true});
-  const d = {v: DIR_VERSION, id, name: p.name, photo: p.profile_path, films: [...films.values()], at: Date.now()};
-  put('dir', id, d);
-  return d;
-}
-async function pool(items, size, fn, tick) {
-  let i = 0, done = 0, failed = 0, row = 0, stop = null;
-  await Promise.all(Array.from({length: size}, async () => {
-    while (i < items.length && !stop) {
-      const it = items[i++];
-      try { await fn(it); row = 0; } catch (e) { failed++; console.error(e); if (++row >= 10) stop = e; } // the server is down, so don't keep trying
-      tick(++done, items.length);
-    }
-  }));
-  if (stop) throw stop;
-  return failed;
-}
 
 /* ---------- lost films: these never count, for everyone ----------
    Write the director and title as the app shows them.
@@ -393,51 +318,17 @@ const EXTRA_TITLES = [
   {"id": "lb-cest-la-vie-2016", "title": "C'est la Vie", "date": "2016-08-05", "genres": [], "short": true, "url": "https://letterboxd.com/film/cest-la-vie-2016/", "directors": [{"id": 1145520, "name": "Ari Aster"}]}
 ];
 
-/* ---------- shows whose episodes Letterboxd lists as separate films ----------
-   TMDB show ids. Every episode counts for its directors, titled like "Black Mirror: San Junipero". */
-const EPISODE_SHOWS = [
-  42009, // Black Mirror
-  86831, // Love, Death & Robots
-];
+// Shows whose episodes Letterboxd lists as separate films are listed in worker/films.js.
 const EPISODES_VERSION = 1;
-const tidy = t => t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()) : t;
-function episodeRecord(show, season, e) {
-  const short = e.runtime > 0 && e.runtime <= SHORT_MAX, genres = (show.genres || []).map(g => g.id);
-  const crew = (e.crew || []).filter(c => c.job === 'Director');
-  return {id: `t${show.id}s${e.season_number}e${e.episode_number}`, title: `${show.name}: ${tidy(e.name)}`, date: e.air_date || '', year: yr(e.air_date), short,
-    genres: short ? genres : [...genres, TVM], poster: season.poster_path || show.poster_path, directors: [...new Map(crew.map(c => [c.id, {id: c.id, name: c.name}])).values()]};
-}
 async function loadEpisodes() {
   const old = mem.kv.get('episodes');
   if (old?.v === EPISODES_VERSION && Date.now() - old.at < 30 * DAY) return;
   const list = [];
-  for (const id of EPISODE_SHOWS) {
-    const show = await tmdb('/tv/' + id);
-    const seasons = await Promise.all((show?.seasons || []).filter(x => x.season_number > 0).map(x => tmdb(`/tv/${id}/season/${x.season_number}`)));
-    for (const sn of seasons) for (const e of sn?.episodes || []) list.push(episodeRecord(show, sn, e));
-  }
+  for (let n = 0, some; (some = await ask('/episodes', {n})); n++) list.push(...some); // one show at a time
   put('kv', 'episodes', {v: EPISODES_VERSION, at: Date.now(), list});
 }
 const findExtra = f => extraTitles().find(x => norm(x.title) === norm(f.name) && Math.abs(yr(x.date) - f.year) <= (x.url ? 0 : 1));
 const extraTitles = () => [...EXTRA_TITLES, ...(mem.kv.get('episodes')?.list || [])];
-// For any other series: "Show: Episode" from your export.
-async function matchEpisode(f) {
-  for (let i = f.name.indexOf(': '); i > 0; i = f.name.indexOf(': ', i + 1)) {
-    const name = norm(f.name.slice(0, i)), ep = norm(f.name.slice(i + 2));
-    const shows = ((await tmdb('/search/tv', {query: f.name.slice(0, i)}))?.results || []).filter(m => norm(m.name) === name || norm(m.original_name) === name);
-    for (const m of shows.slice(0, 2)) {
-      const show = await tmdb('/tv/' + m.id);
-      // A season can run into the next year, so include the one that started the year before.
-      for (const x of (show?.seasons || []).filter(x => f.year - yr(x.air_date) >= -1 && f.year - yr(x.air_date) <= 2)) {
-        const sn = await tmdb(`/tv/${m.id}/season/${x.season_number}`);
-        const e = (sn?.episodes || []).find(e => norm(e.name) === ep && Math.abs(yr(e.air_date) - f.year) <= 1);
-        if (e) return episodeRecord(show, sn, e);
-      }
-    }
-  }
-  return null;
-}
-
 /* ---------- Letterboxd pages ----------
    The address is made from the director's name. When several people share a name, Letterboxd adds
    a number, so list those here: TMDB person id, then the end of the Letterboxd address. */
@@ -519,10 +410,6 @@ async function addDiary() {
   films = films.concat(added);
   diaryNote = `${user}'s diary: ${added.length ? added.length + ' added since your export.' : 'nothing newer than your export.'}${stale}`;
 }
-async function matchAny(f) {
-  const rec = f.movie ? await movieRecord(f.movie, 'ok') : f.tv ? await seriesRecord(f.tv, 'ok', {year: f.year}) : null;
-  return {...(rec || await matchFilm(f)), v: MATCH_VERSION, exact: f.movie || f.tv};
-}
 async function run() {
   demo = false; failed = 0; trouble = '';
   view('work'); $('worklabel').textContent = 'Loading'; $('bar').value = 0;
@@ -538,10 +425,16 @@ async function run() {
       return !m || ((f.movie || f.tv) && m.exact !== (f.movie || f.tv)) || (m.v !== MATCH_VERSION && ['none', 'check', 'guess'].includes(m.status));
     });
     const t1 = step('Matching films'); t1(0, todo.length);
-    failed += await pool(todo, 8, async f => put('match', f.key, await matchAny(f)), t1);
-    const ids = [...new Set(myDirectorIds())];
+    const keep = (f, rec) => put('match', f.key, {...rec, v: MATCH_VERSION, exact: f.movie || f.tv});
+    const lookUp = todo.filter(f => {
+      const x = !f.movie && !f.tv && findExtra(f);
+      if (x) keep(f, {...x, year: yr(x.date), status: 'ok'});
+      return !x;
+    });
+    failed += await askAll('/films', lookUp.map(f => ({f, ask: toAsk(f)})), 100, (x, rec) => keep(x.f, rec), t1);
+    const ids = [...new Set(myDirectorIds())].filter(id => !freshDirector(id));
     const t2 = step('Loading filmographies'); t2(0, ids.length);
-    failed += await pool(ids, 6, loadDirector, t2);
+    failed += await loadDirectors(ids, t2);
   } catch (e) { failed++; trouble = e.message; }
   shown = 50; view('app'); render();
 }
@@ -777,7 +670,7 @@ function renderFixes() {
           const id = (inp.value.match(/(?:movie|tv)\/(\d+)/) || inp.value.trim().match(/^(\d+)$/) || [])[1];
           if (!id) return msg.textContent = "That isn't a TMDB film or TV link.";
           try { const tv = /\/tv\//.test(inp.value), season = +(inp.value.match(/season\/(\d+)/) || [])[1] || 0,
-            r = await (tv ? seriesRecord(id, 'ok', {year: f.year, season}) : movieRecord(id, 'ok')); if (!r) return msg.textContent = 'TMDB has nothing at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
+            r = await filmById(tv ? {tv: +id, year: f.year, season} : {movie: +id}); if (!r) return msg.textContent = 'TMDB has nothing at that link.'; await save(r); } catch (x) { msg.textContent = x.message; }
         }}, inp, h('button', {}, 'Use this film'), m.id && h('button', {type: 'button', onclick: () => save({...m, status: 'ok'})}, 'Match is right'),
           h('button', {type: 'button', onclick: () => save({status: 'ignored', directors: []})}, 'Ignore')), msg);
     }));
@@ -790,7 +683,7 @@ $('lookup').onsubmit = async e => {
   const q = $('q').value.trim(), seq = ++lookSeq; if (!q) return;
   looked = null; $('results').textContent = 'Searching…';
   try {
-    const found = ((await tmdb('/search/person', {query: q}))?.results || []).sort((a, b) => (b.known_for_department === 'Directing') - (a.known_for_department === 'Directing')).slice(0, 6);
+    const found = ((await ask('/tmdb/search/person', {query: q}))?.results || []).sort((a, b) => (b.known_for_department === 'Directing') - (a.known_for_department === 'Directing')).slice(0, 6);
     if (seq !== lookSeq) return;
     const choose = async p => {
       const s = ++lookSeq; $('results').textContent = 'Loading…';
