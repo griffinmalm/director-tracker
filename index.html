@@ -710,7 +710,7 @@ function viewState() {
   const count = new Map();
   for (const id of myDirectorIds()) count.set(id, (count.get(id) || 0) + 1);
   const dirs = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id); // most seen first, because they load in this order
-  return {user: username(), seen, dirs, series, filters: mem.kv.get('filters') || null};
+  return {user: username(), seen, dirs, series};
 }
 async function sendView(share, data) {
   const {path, key} = await openers(share.secret, '/shared/');
@@ -797,7 +797,7 @@ async function openView() {
     const refresh = () => { demoDirs = new Map(s.dirs.filter(id => mem.dir.has(id)).map(id => [id, mem.dir.get(id)])); };
     refresh();
     viewSeries = s.series.map(({id, title, date, poster, genres, short, series, directors}) => ({id, title, date, poster, genres: genres || [], short, series, directors}));
-    restoreFilters(s.filters || {}); // theirs, or the defaults
+    restoreFilters({}); // the defaults, not theirs or the visitor's own
     view('app'); render();
     const rest = s.dirs.slice(TOP), here = () => demo === 'view' && !$('app').hidden;
     let drawn = Date.now();
@@ -1106,7 +1106,7 @@ function saveFilters() {
   if (!demo) {
     put('kv', 'filters', {sort: $('sort').value, min: $('min').value, hideDone: $('hidedone').checked, count: TYPE_BOXES.filter(id => $(id).checked), view: filmView});
     put('kv', 'filtersAt', Date.now());
-    clearTimeout(filterTimer); filterTimer = setTimeout(() => { sync(); publish(); }, 1500); // save once, after the last change
+    clearTimeout(filterTimer); filterTimer = setTimeout(sync, 1500); // save once, after the last change
   }
 }
 function filtersChanged() {
