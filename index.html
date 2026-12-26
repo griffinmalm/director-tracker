@@ -39,7 +39,9 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 #lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
 #toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #toolbar h2{margin:0;flex:1 0 180px}#toolbar button,#toolbar select{font-size:15px;padding:6px 10px}
-[aria-pressed=true],[aria-expanded=true]:is(#setbtn,#filterbtn){border-color:var(--on);color:var(--on)}[aria-pressed=true]{font-weight:600}
+.switch{display:flex}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.switch [aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--btn)}
+[aria-expanded=true]:is(#setbtn,#filterbtn){border-color:var(--on);color:var(--on)}
 fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 20px}fieldset:last-child{margin:0}
 legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:600;color:var(--dim)}
 fieldset label{display:flex;gap:6px;align-items:center}fieldset input[type=number]{width:64px}
@@ -141,7 +143,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <div id="toolbar">
     <h2>Your directors</h2>
     <select id="sort" aria-label="Sort by"><option value="seen">Most seen</option><option value="pct">Highest %</option><option value="left">Fewest left</option></select>
-    <button id="onlyfeatures" aria-pressed="false">Features only</button>
+    <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="true">Everything</button><button id="onlyfeatures" aria-pressed="false">Features only</button></div>
     <button id="filterbtn" aria-expanded="false" aria-controls="filters">Filters</button>
   </div>
   <div id="filters" class="panel" hidden>
@@ -697,6 +699,7 @@ function render() {
   $('retry').hidden = demo || !failed; $('leave').hidden = !demo;
   $('app').classList.toggle('aslist', $('view').value === 'list');
   const types = TYPE_BOXES.filter(id => $(id).checked).length;
+  $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
   $('onlyfeatures').setAttribute('aria-pressed', String(!types));
   const active = (types > 0 && types < TYPE_BOXES.length) + (min !== 3) + hideDone;
   $('filterbtn').textContent = active ? `Filters (${active})` : 'Filters';
@@ -815,11 +818,9 @@ function restoreFilters() {
   $('sort').value = f.sort; $('min').value = f.min || '3'; $('hidedone').checked = f.hideDone; $('view').value = f.view || 'posters';
   for (const id of TYPE_BOXES) $(id).checked = f.count.includes(id);
 }
-$('onlyfeatures').onclick = () => {
-  const all = !TYPE_BOXES.some(id => $(id).checked); // already features only, so bring everything back
-  for (const id of TYPE_BOXES) $(id).checked = all;
-  filtersChanged();
-};
+const countAll = on => { for (const id of TYPE_BOXES) $(id).checked = on; filtersChanged(); };
+$('everything').onclick = () => countAll(true);
+$('onlyfeatures').onclick = () => countAll(false);
 $('more').onclick = () => { shown += 50; render(); };
 for (const id of ['sort', 'min', 'view', 'hidedone', ...TYPE_BOXES]) $(id).addEventListener('input', filtersChanged);
 
