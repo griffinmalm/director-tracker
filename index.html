@@ -33,7 +33,7 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 #drop{border:2px dashed var(--line);border-radius:8px;padding:24px;text-align:center}
 #drop.over{border-color:var(--on)}
 #top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}#top h1{margin:0}#setbtn{font-size:15px;padding:6px 10px;white-space:nowrap}
-#app>p:not(#summary){margin:0 0 12px}#app>p:has(>[hidden]:only-child),#app>p:empty{display:none}
+#app>p{margin:0 0 12px}#app>p:has(>[hidden]:only-child),#app>p:empty{display:none}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
 .panel h2{font-size:16px;margin:0 0 6px}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
 #lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
@@ -686,7 +686,10 @@ function render() {
   const mine = demo ? new Set(demoDirs.keys()) : new Set(myDirectorIds());
   let all = [...mine].map(id => dirs().get(id)).filter(Boolean).map(d => score(d, seen)).filter(s => s.have.length && s.counted.length >= min);
   const done = all.filter(s => s.pct === 1).length;
-  $('summary').textContent = (demo ? 'Sample data. ' : '') + `${(demo ? seen.size : films.length).toLocaleString()} films watched. ${done} of ${all.length.toLocaleString()} directors with ${min}+ films completed.`;
+  // Whoever has the fewest films left, if you're at least halfway. Ties go to the longer filmography.
+  const next = all.filter(s => s.pct < 1 && s.pct >= .5).sort((a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length || a.d.name.localeCompare(b.d.name))[0];
+  $('summary').replaceChildren(...[demo && 'This is sample data. ', done > 0 && `You've completed ${done} ${done === 1 ? 'director' : 'directors'}. `,
+    next && 'Closest to finishing: ', next && h('button', {className: 'link', onclick: () => { lookSeq++; looked = next.d; open.add('q' + next.d.id); render(); }}, next.d.name), next && `, ${next.left.length} to go.`].filter(Boolean));
   $('hidelabel').textContent = `Hide completed (${done})`;
   if (hideDone) all = all.filter(s => s.pct < 1);
   const by = {pct: (a, b) => b.pct - a.pct || b.counted.length - a.counted.length, seen: (a, b) => b.have.length - a.have.length || b.pct - a.pct, left: (a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length}[$('sort').value];
@@ -694,7 +697,7 @@ function render() {
   $('list').replaceChildren(...(all.length ? all.slice(0, shown).map(s => dirRow(s, 'r')) : [h('p', {className: 'dim', style: 'margin-top:16px'}, hideDone && done ? "You've completed every director that matches these filters." : 'No directors match these filters.')]));
   $('more').hidden = all.length <= shown;
   if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
-  $('diarybox').textContent = demo ? '' : diaryNote;
+  $('diarybox').textContent = demo ? '' : `${films.length.toLocaleString()} ${films.length === 1 ? 'film' : 'films'} watched. ${diaryNote}`;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
   $('retry').hidden = demo || !failed; $('leave').hidden = !demo;
   $('app').classList.toggle('aslist', $('view').value === 'list');
