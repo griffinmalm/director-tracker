@@ -130,8 +130,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
       <p id="savemsg" class="small" role="status"></p>
     </div>
   </div>
-  <p id="summary"></p>
-  <p><button id="leave" hidden>Use my own films</button></p>
+  <p id="sampleonly" hidden>This is sample data. <button id="leave" class="link">Use my own films</button></p>
   <p id="notice" class="warn small" role="status"></p>
   <p><button id="retry" hidden>Try again</button></p>
   <p id="savewarn" class="warn small" hidden><span></span> <button id="saveopen" class="link">Open settings</button></p>
@@ -686,10 +685,6 @@ function render() {
   const mine = demo ? new Set(demoDirs.keys()) : new Set(myDirectorIds());
   let all = [...mine].map(id => dirs().get(id)).filter(Boolean).map(d => score(d, seen)).filter(s => s.have.length && s.counted.length >= min);
   const done = all.filter(s => s.pct === 1).length;
-  // Whoever has the fewest films left, if you're at least halfway. Ties go to the longer filmography.
-  const next = all.filter(s => s.pct < 1 && s.pct >= .5).sort((a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length || a.d.name.localeCompare(b.d.name))[0];
-  $('summary').replaceChildren(...[demo && 'This is sample data. ', done > 0 && `You've completed ${done} ${done === 1 ? 'director' : 'directors'}. `,
-    next && 'Closest to finishing: ', next && h('button', {className: 'link', onclick: () => { lookSeq++; looked = next.d; open.add('q' + next.d.id); render(); }}, next.d.name), next && `, ${next.left.length} to go.`].filter(Boolean));
   $('hidelabel').textContent = `Hide completed (${done})`;
   if (hideDone) all = all.filter(s => s.pct < 1);
   const by = {pct: (a, b) => b.pct - a.pct || b.counted.length - a.counted.length, seen: (a, b) => b.have.length - a.have.length || b.pct - a.pct, left: (a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length}[$('sort').value];
@@ -699,7 +694,7 @@ function render() {
   if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
   $('diarybox').textContent = demo ? '' : `${films.length.toLocaleString()} ${films.length === 1 ? 'film' : 'films'} watched. ${diaryNote}`;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
-  $('retry').hidden = demo || !failed; $('leave').hidden = !demo;
+  $('retry').hidden = demo || !failed; $('sampleonly').hidden = !demo;
   $('app').classList.toggle('aslist', $('view').value === 'list');
   const types = TYPE_BOXES.filter(id => $(id).checked).length;
   $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
