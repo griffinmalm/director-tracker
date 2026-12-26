@@ -7,6 +7,7 @@
 //   /tmdb/...               a few plain TMDB lookups (the app now only needs search/person;
 //                           the rest, /runtimes and /types are for older copies of the page)
 //   /saved/ID               GET, PUT or DELETE one person's saved list
+//   /shared/ID              GET a view-only list, or POST {token, data} to publish it (empty data turns it off)
 // Needs a secret called TMDB_KEY, and a D1 database bound as DB and set up with worker/schema.sql.
 // Saved lists are locked by the visitor's browser. The key is in their private link, which never
 // comes here, so they can't be read from the database. Nothing else about visitors is stored:
@@ -251,6 +252,33 @@ async function saved(request, env, id, search) {
   return +version ? gone() : reply(507, {error: 'The site has no room for more saved lists.'});
 }
 
+// View-only lists. Whoever has the link can work out the id, so changes also need the owner's token.
+async function viewOnly(request, env, id) {
+  if (!/^[\da-f]{64}$/.test(id)) return reply(404, {error: 'Not available.'});
+  if (!env.DB) return reply(501, {error: "Sharing isn't set up."});
+  if (request.method === 'GET') {
+    const row = await env.DB.prepare('SELECT data FROM shares WHERE id = ?').bind(id).first();
+    return row?.data ? reply(200, row) : reply(404, {error: 'Nothing is shared at that link.'});
+  }
+  if (+request.headers.get('content-length') > MAX_SIZE + 100) return reply(413, {error: 'That list is too big to share.'});
+  let token, data;
+  try { ({token, data} = JSON.parse(await request.text())); } catch { /* caught below */ }
+  if (typeof token !== 'string' || !/^[\w-]{22}$/.test(token) || typeof data !== 'string' || !/^[\w-]*$/.test(data))
+    return reply(400, {error: "That isn't a shared list."});
+  if (data.length > MAX_SIZE) return reply(413, {error: 'That list is too big to share.'});
+  const owner = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  // A list that's been turned off keeps an empty row, so a device that hasn't heard yet can't bring it back.
+  const old = await env.DB.prepare('SELECT owner, data FROM shares WHERE id = ?').bind(id).first();
+  if (old && old.owner !== owner) return reply(403, {error: "That list isn't yours to change."});
+  if (old && !old.data) return data ? reply(410, {error: 'That link was turned off.'}) : reply(200, {ok: true});
+  if (!old && !data) return reply(200, {ok: true});
+  const {meta} = await (old
+    ? env.DB.prepare('UPDATE shares SET data = ?, updated = ? WHERE id = ? AND owner = ?').bind(data, Date.now(), id, owner)
+    : env.DB.prepare('INSERT INTO shares (id, owner, data, updated) SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM shares) < ? ON CONFLICT DO NOTHING').bind(id, owner, data, Date.now(), MAX_SAVED)
+  ).run();
+  return meta.changes ? reply(200, {ok: true}) : reply(507, {error: 'The site has no room for more shared lists.'});
+}
+
 async function check(env, user) {
   const key = env.TMDB_KEY ? await tmdb(env, '/configuration') : null;
   const feed = user ? await diary(user) : null, films = feed && await feed.json();
@@ -265,10 +293,11 @@ async function check(env, user) {
 export default {
   async fetch(request, env) {
     const {pathname, searchParams} = new URL(request.url), saving = pathname.startsWith('/saved/');
+    const sharing = pathname.startsWith('/shared/');
     const lists = {'/films': films, '/directors': directors}[pathname];
     if (saving && request.method === 'OPTIONS') return new Response(null, {status: 204, headers: {
       'access-control-allow-origin': SITE, 'access-control-allow-methods': 'GET, PUT, DELETE', 'access-control-max-age': '86400'}});
-    if (lists ? request.method !== 'POST' : request.method !== 'GET' && !(saving && /^(PUT|DELETE)$/.test(request.method))) return reply(405, {error: 'Not available.'});
+    if (sharing ? !/^(GET|POST)$/.test(request.method) : lists ? request.method !== 'POST' : request.method !== 'GET' && !(saving && /^(PUT|DELETE)$/.test(request.method))) return reply(405, {error: 'Not available.'});
     try {
       if (pathname === '/check') return await check(env, searchParams.get('user'));
       // Keeps other websites off the key. Scripts can fake this, but can only reach the lookups above.
@@ -279,9 +308,10 @@ export default {
       if (pathname === '/runtimes') return await batch(env, searchParams.get('ids'), 'movie', 'runtime');
       if (pathname === '/types') return await batch(env, searchParams.get('ids'), 'tv', 'type');
       if (pathname.startsWith('/tmdb/')) return await lookup(env, pathname.slice(5), searchParams);
+      if (sharing) return await viewOnly(request, env, pathname.slice(8));
       if (saving) return await saved(request, env, pathname.slice(7), searchParams);
     } catch {
-      return reply(502, {error: saving ? "The database isn't answering." : "Couldn't reach TMDB."});
+      return reply(502, {error: saving || sharing ? "The database isn't answering." : "Couldn't reach TMDB."});
     }
     return reply(404, {error: 'Not available.'});
   },

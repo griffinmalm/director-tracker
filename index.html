@@ -32,16 +32,16 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 .step h2{margin:0 0 6px}
 #drop{border:2px dashed var(--line);border-radius:8px;padding:24px;text-align:center}
 #drop.over{border-color:var(--on)}
-#top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}#top h1{margin:0}#setbtn{font-size:15px;padding:6px 10px;white-space:nowrap}
+#top{display:flex;align-items:center;gap:8px;margin-bottom:4px}#top h1{margin:0 auto 0 0}#top button{font-size:15px;padding:6px 10px;white-space:nowrap}
 #app>p{margin:0 0 12px}#app>p:has(>[hidden]:only-child),#app>p:empty{display:none}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
-.panel h2{font-size:16px;margin:0 0 6px}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
+.panel h2{font-size:16px;margin:0 0 6px}.panel p{margin:0 0 10px}#sharing h2:not(:first-child){border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
 #lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
 #toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #toolbar h2{margin:0;flex:1 0 180px}#toolbar button,#toolbar select{font-size:15px;padding:6px 10px}
 .switch{display:flex}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
 .switch [aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--btn)}
-[aria-expanded=true]:is(#setbtn,#filterbtn){border-color:var(--on);color:var(--on)}
+[aria-expanded=true]:is(#setbtn,#sharebtn,#filterbtn){border-color:var(--on);color:var(--on)}
 fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 20px}fieldset:last-child{margin:0}
 legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:600;color:var(--dim)}
 fieldset label{display:flex;gap:6px;align-items:center}fieldset input[type=number]{width:64px}
@@ -74,7 +74,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 </head>
 <body>
 <main>
-<div id="top"><h1>Director Tracker</h1><button id="setbtn" aria-expanded="false" aria-controls="settings" hidden>Settings</button></div>
+<div id="top"><h1>Director Tracker</h1><button id="sharebtn" aria-expanded="false" aria-controls="sharing" hidden>Share</button><button id="setbtn" aria-expanded="false" aria-controls="settings" hidden>Settings</button></div>
 <p id="tagline" class="dim">How much of each director's filmography you've seen, from your Letterboxd history.</p>
 <p id="linkmsg" class="warn small" role="status"></p>
 
@@ -112,6 +112,25 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 </section>
 
 <section id="app" hidden>
+  <div id="savehint" class="panel" hidden>
+    <p>Save your list for next time? You'll get a private link that opens it on any device. No account needed.</p>
+    <div class="row"><button id="hintsave" class="main">Save my list</button><button id="hintclose">Not now</button></div>
+  </div>
+  <div id="sharing" class="panel" hidden>
+    <h2>Show friends my list</h2>
+    <p class="small">A view-only link to your directors, the films you've seen and your Letterboxd username. Friends can't change anything, and it keeps up with your list.</p>
+    <button id="viewstart">Create a view-only link</button>
+    <div id="viewon" hidden>
+      <div class="row"><input id="viewlink" class="grow" type="text" readonly aria-label="Your view-only link"><button id="viewsend">Share</button></div>
+      <p class="small" style="margin-top:10px"><button id="viewstop" class="link">Turn off this link</button></p>
+    </div>
+    <p id="viewmsg" class="small" role="status"></p>
+    <h2>Invite friends to make their own</h2>
+    <button id="sitesend">Share the site</button>
+    <h2>Open my list on my other devices</h2>
+    <p class="small">This is your private link, so only send it to yourself. Anyone who has it can change your films.</p>
+    <button id="mysend">Share my private link</button><button id="mysave">Save online to get one</button>
+  </div>
   <div id="settings" class="panel" hidden>
     <h2>Letterboxd</h2>
     <p id="diarybox" class="small" role="status"></p>
@@ -130,7 +149,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
       <p id="savemsg" class="small" role="status"></p>
     </div>
   </div>
-  <p id="sampleonly" hidden>This is sample data. <button id="leave" class="link">Use my own films</button></p>
+  <div id="sampleonly" class="panel row" hidden><span class="grow"></span><button id="leave" class="main">Create my own list</button></div>
   <p id="notice" class="warn small" role="status"></p>
   <p><button id="retry" hidden>Try again</button></p>
   <p id="savewarn" class="warn small" hidden><span></span> <button id="saveopen" class="link">Open settings</button></p>
@@ -140,7 +159,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <div id="results" aria-live="polite"></div>
 
   <div id="toolbar">
-    <h2>Your directors</h2>
+    <h2 id="listhead">Your directors</h2>
     <select id="sort" aria-label="Sort by"><option value="seen">Most seen</option><option value="pct">Highest %</option><option value="left">Fewest left</option></select>
     <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="true">Everything</button><button id="onlyfeatures" aria-pressed="false">Features only</button></div>
     <button id="filterbtn" aria-expanded="false" aria-controls="filters">Filters</button>
@@ -166,7 +185,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 
 <footer class="dim small"><details id="about" open><summary>About and privacy</summary>
   <p>Shorts are films under 40 minutes. When TMDB doesn't list a runtime, the film counts as a feature.</p>
-  <p>Your films, username and results stay in this browser unless you choose to save them online. Saved copies are locked, and only your private link opens them. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. What it finds out about films and directors is shared with everyone who uses the site, but it doesn't keep a record of who asked. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p>Your films, username and results stay in this browser unless you choose to save them online. Saved copies are locked, and only your private link opens them. A view-only link opens a separate locked copy, and you can turn it off. To look things up, film titles, director names and your username are sent through this site's server to TMDB and Letterboxd. What it finds out about films and directors is shared with everyone who uses the site, but it doesn't keep a record of who asked. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
 </details></footer>
 </main>
 <script>
@@ -390,7 +409,7 @@ const open = new Set();
 const dirs = () => demo ? demoDirs : mem.dir;
 let mySeries = []; // series and episodes you've logged, which may be missing from a director's saved list
 function watchedIds() {
-  mySeries = demo ? [] : films.map(f => mem.match.get(f.key)).filter(m => m?.date && m.status !== 'guess');
+  mySeries = demo === 'view' ? viewSeries : demo ? [] : films.map(f => mem.match.get(f.key)).filter(m => m?.date && m.status !== 'guess');
   if (demo) return demoSeen;
   return new Set(films.map(f => mem.match.get(f.key)).filter(m => m?.id && m.status !== 'guess').map(m => m.id));
 }
@@ -445,6 +464,7 @@ async function addDiary() {
 }
 async function run() {
   if (demo) restoreFilters();
+  if (location.hash.startsWith('#view=')) history.replaceState(null, '', siteUrl());
   demo = false; failed = 0; trouble = '';
   view('work'); $('worklabel').textContent = 'Loading'; $('bar').value = 0;
   await addDiary();
@@ -470,7 +490,7 @@ async function run() {
     const t2 = step('Loading filmographies'); t2(0, ids.length);
     failed += await loadDirectors(ids, t2);
   } catch (e) { failed++; trouble = e.message; }
-  shown = 50; view('app'); render();
+  shown = 50; view('app'); render(); publish();
 }
 
 /* ---------- saving online, with a private link ---------- */
@@ -480,10 +500,10 @@ const myFixes = () => mem.kv.get('fixes') || {}; // corrections made by hand: fi
 const toText = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); };
 const toBytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-async function openers(secret) {
+async function openers(secret, place = '/saved/') {
   const digest = use => crypto.subtle.digest('SHA-256', new TextEncoder().encode(use + ':' + secret));
   const id = [...new Uint8Array(await digest('id'))].map(b => b.toString(16).padStart(2, '0')).join('');
-  return {path: '/saved/' + id, key: await crypto.subtle.importKey('raw', await digest('key'), 'AES-GCM', false, ['encrypt', 'decrypt'])};
+  return {path: place + id, key: await crypto.subtle.importKey('raw', await digest('key'), 'AES-GCM', false, ['encrypt', 'decrypt'])};
 }
 async function lock(key, state) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -501,8 +521,9 @@ const localState = () => ({
   diary: username() && mem.kv.get('diaryOf') === username() ? mem.kv.get('diary') || [] : [],
   fixes: myFixes(),
   filters: mem.kv.get('filters') || null, filtersAt: mem.kv.get('filtersAt') || 0,
+  share: mem.kv.get('share') || null, shareAt: mem.kv.get('shareAt') || 0,
 });
-// The newer export, username, corrections and filters win. Diary films from both are kept.
+// The newer export, username, corrections, filters and view-only link win. Diary films from both are kept.
 function mergeStates(remote, mine) {
   const f = mine.filmsAt > remote.filmsAt ? mine : remote, u = mine.userAt > remote.userAt ? mine : remote;
   const diary = new Map(u.diary.map(d => [d.title + '|' + d.year, d]));
@@ -513,7 +534,9 @@ function mergeStates(remote, mine) {
   const all = {...remote.fixes};
   for (const [k, x] of Object.entries(mine.fixes)) if (!all[k] || x.at > all[k].at) all[k] = x;
   const p = mine.filters && (!remote.filters || mine.filtersAt > remote.filtersAt) ? mine : remote; // older saved lists have no filters
-  return {films: f.films, filmsAt: f.filmsAt, user: u.user, userAt: u.userAt, diary: [...diary.values()], fixes: all, filters: p.filters || null, filtersAt: p.filtersAt || 0};
+  const v = mine.shareAt > (remote.shareAt || 0) ? mine : remote;
+  return {films: f.films, filmsAt: f.filmsAt, user: u.user, userAt: u.userAt, diary: [...diary.values()], fixes: all, filters: p.filters || null, filtersAt: p.filtersAt || 0,
+    share: v.share || null, shareAt: v.shareAt || 0};
 }
 function applyState(s) {
   exported = s.films.map(([name, year, uri]) => ({key: uri || name + '|' + year, name, year, uri}));
@@ -524,6 +547,7 @@ function applyState(s) {
     if (!demo) { restoreFilters(); if (!$('app').hidden) render(); }
   }
   put('kv', 'filtersAt', s.filtersAt || 0);
+  put('kv', 'share', s.share || null); put('kv', 'shareAt', s.shareAt || 0);
 }
 let saveNote = '', saveBad = false, line = Promise.resolve();
 const inLine = job => line = line.then(job, job); // one at a time
@@ -557,7 +581,8 @@ const sync = () => inLine(async () => {
 function renderSaving() {
   const save = mem.kv.get('save');
   $('saving').hidden = demo;
-  $('setbtn').textContent = save || demo ? 'Settings' : 'Save & settings';
+  $('savehint').hidden = !!demo || !!save || !!mem.kv.get('hintOff') || !$('settings').hidden || !$('sharing').hidden;
+  $('mysend').hidden = !save; $('mysave').hidden = !!save;
   $('saving').firstElementChild.textContent = !save ? 'Save online' : saveBad ? 'Not saved online' : 'Saved online';
   $('saveoff').hidden = !!save; $('saveon').hidden = !save;
   $('savelink').value = save ? location.href.split('#')[0] + '#list=' + save.secret : '';
@@ -582,11 +607,104 @@ $('savedelete').onclick = () => {
   inLine(async () => {
     try {
       await ask((await openers(mem.kv.get('save').secret)).path, {}, {method: 'DELETE'});
-      put('kv', 'save', null); saveNote = 'Your online copy is deleted.'; saveBad = false;
+      put('kv', 'save', null); put('kv', 'hintOff', true); saveNote = 'Your online copy is deleted.'; saveBad = false;
     } catch (e) { saveNote = `Couldn't delete it. ${e.message}`; saveBad = true; }
     renderSaving();
   });
 };
+/* ---------- view-only link ----------
+   A second, separate copy with its own secret. Changing it also needs a token that isn't in the link. */
+let viewNote = '', viewBad = false;
+const randomText = () => toText(crypto.getRandomValues(new Uint8Array(16)));
+function viewState() {
+  const seen = [...watchedIds()].sort(), series = [...new Map(mySeries.map(m => [m.id, m])).values()].sort((a, b) => a.id < b.id ? -1 : 1);
+  return {user: username(), seen, dirs: [...new Set(myDirectorIds())].sort((a, b) => a - b), series, filters: mem.kv.get('filters') || null};
+}
+async function sendView(share, data) {
+  const {path, key} = await openers(share.secret, '/shared/');
+  return ask(path, {}, {method: 'POST', body: JSON.stringify({token: share.token, data: data ? await lock(key, data) : ''})});
+}
+const publish = () => inLine(async () => {
+  const share = mem.kv.get('share');
+  if (!share || demo || trouble) return; // don't publish half-loaded results
+  const state = viewState(), text = share.secret + JSON.stringify(state);
+  if (text !== mem.kv.get('shared')) try {
+    await sendView(share, state);
+    put('kv', 'shared', text); viewNote = ''; viewBad = false;
+  } catch (e) {
+    viewBad = true;
+    if (e.status === 410) { put('kv', 'share', null); put('kv', 'shareAt', Date.now()); viewNote = 'This link was turned off from another device.'; }
+    else viewNote = `Couldn't update your view-only link. ${e.message}`;
+  }
+  renderShare();
+});
+const siteUrl = () => location.href.split('#')[0];
+function renderShare() {
+  const share = mem.kv.get('share');
+  $('viewstart').hidden = !!share; $('viewon').hidden = !share;
+  $('viewlink').value = share ? siteUrl() + '#view=' + share.secret : '';
+  $('viewmsg').className = viewBad ? 'small warn' : 'small'; $('viewmsg').textContent = viewNote;
+}
+// Phones and some computers have a share menu. Otherwise copy the link.
+async function sendLink(button, url, title) {
+  if (navigator.share) try { await navigator.share({title, url}); return; } catch (e) { if (e.name === 'AbortError') return; }
+  const label = button.textContent;
+  try { await navigator.clipboard.writeText(url); button.textContent = 'Link copied'; } catch { prompt('Copy this link:', url); return; }
+  button.disabled = true;
+  setTimeout(() => { button.textContent = label; button.disabled = false; }, 2000);
+}
+$('viewsend').onclick = e => sendLink(e.target, $('viewlink').value, username() ? `${username()}'s directors` : 'My directors');
+$('sitesend').onclick = e => sendLink(e.target, siteUrl(), 'Director Tracker');
+$('mysend').onclick = e => sendLink(e.target, $('savelink').value, 'My private Director Tracker link');
+$('hintsave').onclick = () => { panel('settings', true); renderSaving(); $('savestart').click(); };
+$('hintclose').onclick = () => { put('kv', 'hintOff', true); renderSaving(); };
+$('mysave').onclick = () => { panel('settings', true); renderSaving(); $('savestart').focus(); };
+$('viewlink').onfocus = e => e.target.select();
+$('viewstart').onclick = async e => {
+  const b = e.target; b.disabled = true; viewBad = false; $('viewmsg').textContent = 'Creating…';
+  put('kv', 'share', {secret: randomText(), token: randomText()}); put('kv', 'shareAt', Date.now());
+  if (trouble) { viewBad = true; viewNote = 'Your list is only partly loaded. Refresh the page, then try again.'; } else await publish();
+  if (viewBad) { put('kv', 'share', null); renderShare(); } else sync();
+  b.disabled = false;
+};
+$('viewstop').onclick = () => {
+  if (!confirm("Turn off this link? Friends who have it won't be able to see your list any more.")) return;
+  inLine(async () => {
+    try {
+      await sendView(mem.kv.get('share'), null);
+      put('kv', 'share', null); put('kv', 'shareAt', Date.now()); viewNote = 'Your view-only link is turned off.'; viewBad = false;
+    } catch (e) { viewNote = `Couldn't turn it off. ${e.message}`; viewBad = true; }
+    renderShare();
+  });
+  sync();
+};
+// Opened from someone's view-only link. Returns true if their list is showing.
+let viewOf = '', viewSeries = [];
+async function openView() {
+  if (!location.hash.startsWith('#view=')) return false;
+  const secret = (location.hash.match(/^#view=([\w-]{22})$/) || [])[1];
+  try {
+    if (!secret) throw Error('That link is incomplete. Copy the whole link and try again.');
+    view('work'); $('worklabel').textContent = 'Opening the list';
+    const {path, key} = await openers(secret, '/shared/'), got = await ask(path);
+    if (!got) throw Error('Nothing is shared at that link. It may have been turned off.');
+    const s = await unlock(key, got.data);
+    try { await loadEpisodes(); } catch { /* only affects a few titles */ }
+    const missed = await loadDirectors(s.dirs, (n, t) => { $('worklabel').textContent = `Loading filmographies: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = n / t; });
+    if (missed) $('linkmsg').textContent = "Some of this list couldn't be loaded. Refresh to try again.";
+    demo = 'view'; viewOf = String(s.user || ''); demoSeen = new Set(s.seen);
+    demoDirs = new Map(s.dirs.filter(id => mem.dir.has(id)).map(id => [id, mem.dir.get(id)]));
+    viewSeries = s.series.map(({id, title, date, poster, genres, short, series, directors}) => ({id, title, date, poster, genres: genres || [], short, series, directors}));
+    if (s.filters) restoreFilters(s.filters);
+    view('app'); render();
+    return true;
+  } catch (e) {
+    demo = false; restoreFilters(); view('setup');
+    history.replaceState(null, '', siteUrl()); $('linkmsg').textContent = e.message;
+    return false;
+  }
+}
+
 // Opened from a private link. Returns true if this browser now shows that list.
 async function openLink() {
   const secret = (location.hash.match(/^#list=([\w-]{22})$/) || [])[1];
@@ -602,6 +720,7 @@ async function openLink() {
     const state = await unlock(key, got.data);
     if (exported.length && !confirm('Open the films from this private link? They will replace the ones in this browser.')) return false;
     for (const k of Object.keys(myFixes())) { mem.match.delete(k); if (db) db.transaction('match', 'readwrite').objectStore('match').delete(k); }
+    if (mem.kv.get('share') && !mem.kv.get('save')) sendView(mem.kv.get('share'), null).catch(() => {}); // it showed the films being replaced
     put('kv', 'fixes', {});
     applyState(state);
     put('kv', 'save', {secret, version: got.version}); saveNote = ''; saveBad = false;
@@ -609,18 +728,22 @@ async function openLink() {
     return true;
   } catch (e) { return fail(`Couldn't open that private link. ${e.message}`); }
 }
-window.addEventListener('hashchange', async () => { if (await openLink()) maybeRun(); });
+window.addEventListener('hashchange', async () => { if (location.hash.startsWith('#view=')) return location.reload(); if (await openLink()) maybeRun(); });
 
 /* ---------- drawing ---------- */
 function view(v) {
   for (const s of ['setup', 'work', 'app']) $(s).hidden = s !== v;
   $('tagline').hidden = v === 'app';
-  $('setbtn').hidden = v !== 'app' || demo;
+  $('setbtn').hidden = $('sharebtn').hidden = v !== 'app' || !!demo;
   $('about').open = v === 'setup';
-  panel('settings', false); panel('filters', false);
+  for (const id of Object.keys(PANELS)) panel(id, false);
 }
-const PANELS = {settings: 'setbtn', filters: 'filterbtn'};
-function panel(id, open) { $(id).hidden = !open; $(PANELS[id]).setAttribute('aria-expanded', String(open)); }
+const PANELS = {settings: 'setbtn', sharing: 'sharebtn', filters: 'filterbtn'};
+function panel(id, open) {
+  $(id).hidden = !open; $(PANELS[id]).setAttribute('aria-expanded', String(open));
+  if (open && id === 'settings') panel('sharing', false); // these two share the top of the page
+  if (open && id === 'sharing') panel('settings', false);
+}
 const pctText = s => !s.counted.length ? 'n/a' : (s.pct === 1 ? 100 : Math.min(99, Math.round(s.pct * 100))) + '%';
 
 function face(d) {
@@ -640,7 +763,8 @@ function filmCard(f) {
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
   const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series && kind(f) !== 'Miniseries' ? ', miniseries' : '')))];
-  return h('a', {className: 'film', href: f.url || tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
+  const url = /^https:\/\/letterboxd\.com\//.test(f.url) ? f.url : tmdbUrl(f.id); // links can carry other people's data, so allow only these
+  return h('a', {className: 'film', href: url, target: '_blank', rel: 'noopener'}, inner);
 }
 // Each film is listed once, under its first type that's ticked (or its first type, if none are).
 const KIND = {mini: 'Miniseries', shorts: 'Shorts', docs: 'Documentaries', tv: 'TV movies'};
@@ -695,13 +819,17 @@ function render() {
   $('diarybox').textContent = demo ? '' : `${films.length.toLocaleString()} ${films.length === 1 ? 'film' : 'films'} watched. ${diaryNote}`;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
   $('retry').hidden = demo || !failed; $('sampleonly').hidden = !demo;
+  const name = demo === 'view' && (viewOf ? viewOf + "'s" : "A friend's");
+  $('sampleonly').firstElementChild.textContent = name ? `You're looking at ${viewOf ? name : "a friend's"} list.` : 'This is sample data.';
+  $('leave').textContent = exported.length ? 'Back to my films' : 'Create my own list';
+  $('listhead').textContent = name ? name + ' directors' : 'Your directors';
   $('app').classList.toggle('aslist', $('view').value === 'list');
   const types = TYPE_BOXES.filter(id => $(id).checked).length;
   $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
   $('onlyfeatures').setAttribute('aria-pressed', String(!types));
   const active = (types > 0 && types < TYPE_BOXES.length) + (min !== 3) + hideDone;
   $('filterbtn').textContent = active ? `Filters (${active})` : 'Filters';
-  renderFixes(); renderSaving();
+  renderFixes(); renderSaving(); renderShare();
 }
 function renderFixes() {
   const bad = demo ? [] : films.filter(f => ['none', 'check', 'guess'].includes(mem.match.get(f.key)?.status));
@@ -716,7 +844,7 @@ function renderFixes() {
     ...bad.map(f => {
       const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
       const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
-      const save = async rec => { put('match', f.key, rec); put('kv', 'fixes', {...myFixes(), [f.key]: {rec, at: Date.now()}}); sync(); for (const d of rec.directors) await loadDirector(d.id); render(); };
+      const save = async rec => { put('match', f.key, rec); put('kv', 'fixes', {...myFixes(), [f.key]: {rec, at: Date.now()}}); sync(); for (const d of rec.directors) await loadDirector(d.id); render(); publish(); };
       const title = /^https:\/\/(boxd\.it|letterboxd\.com)\//.test(f.uri) ? h('a', {href: f.uri, target: '_blank', rel: 'noopener'}, f.name) : f.name;
       return h('div', {className: 'fix'}, h('div', {}, title, ` (${f.year || 'no year'}) `, h('span', {className: 'dim'}, m.id ? `${m.status === 'guess' ? 'possible match, not counted' : 'matched'}${m.status === 'guess' ? ': ' : ' to '}${m.title} (${m.year}), ${m.directors.map(d => d.name).join(', ') || 'no director listed'}` : 'no match')),
         h('form', {className: 'row', style: 'margin-top:6px', onsubmit: async e => {
@@ -793,8 +921,10 @@ document.ondrop = e => e.preventDefault();
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); takeFile(e.dataTransfer.files[0]); };
-$('again').onclick = $('leave').onclick = () => { $('user').value = username(); $('usermsg').textContent = ''; $('back').hidden = !demo && !exported.length; view('setup'); };
+$('leave').onclick = () => exported.length ? maybeRun() : $('again').onclick();
+$('again').onclick = () => { $('user').value = username(); $('usermsg').textContent = ''; $('back').hidden = !demo && !exported.length; view('setup'); };
 $('back').onclick = () => { view('app'); render(); };
+$('sharebtn').onclick = () => { panel('sharing', $('sharing').hidden); renderSaving(); };
 $('setbtn').onclick = () => { panel('settings', $('settings').hidden); renderSaving(); };
 $('filterbtn').onclick = () => panel('filters', $('filters').hidden);
 $('saveopen').onclick = () => { panel('settings', true); renderSaving(); $('settings').scrollIntoView({block: 'nearest'}); };
@@ -807,12 +937,12 @@ function filtersChanged() {
   if (!demo) {
     put('kv', 'filters', {sort: $('sort').value, min: $('min').value, hideDone: $('hidedone').checked, count: TYPE_BOXES.filter(id => $(id).checked), view: $('view').value});
     put('kv', 'filtersAt', Date.now());
-    clearTimeout(filterTimer); filterTimer = setTimeout(sync, 1500); // save once, after the last change
+    clearTimeout(filterTimer); filterTimer = setTimeout(() => { sync(); publish(); }, 1500); // save once, after the last change
   }
   shown = 50; render();
 }
-function restoreFilters() {
-  const f = mem.kv.get('filters') || {sort: 'seen', min: '3', hideDone: false, count: TYPE_BOXES};
+function restoreFilters(f = mem.kv.get('filters')) {
+  f = f && Array.isArray(f.count) ? f : {sort: 'seen', min: '3', hideDone: false, count: TYPE_BOXES};
   $('sort').value = f.sort; $('min').value = f.min || '3'; $('hidedone').checked = f.hideDone; $('view').value = f.view || 'posters';
   for (const id of TYPE_BOXES) $(id).checked = f.count.includes(id);
 }
@@ -846,6 +976,7 @@ $('demo').onclick = async e => {
   exported = mem.kv.get('films') || [];
   // Corrections made before they were tracked separately: those matches have no version.
   if (!mem.kv.has('fixes')) put('kv', 'fixes', Object.fromEntries([...mem.match].filter(([, m]) => !m.v && ['ok', 'ignored'].includes(m.status)).map(([k, rec]) => [k, {rec, at: 0}])));
+  if (await openView()) return;
   await openLink();
   maybeRun();
 })();
