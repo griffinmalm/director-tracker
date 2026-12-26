@@ -76,7 +76,7 @@ a.film{color:inherit;text-decoration:none}a.film:hover{text-decoration:underline
 .aslist .films{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 24px}
 .aslist .film{font-size:15px;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .body{padding:0 0 20px}
-.fix{border-bottom:1px solid var(--line);padding:10px 0}
+.fix{border-bottom:1px solid var(--line);padding:10px 0}#mine{margin-top:16px}#mine .linkrow{border-top:0;margin-top:0;padding-top:10px}#mine .linkrow>div{min-width:0;overflow-wrap:anywhere}#mine .linkrow button{flex:none}
 details>summary{cursor:pointer;font-weight:600}footer summary{margin-bottom:8px}
 footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 #results{margin-top:10px}
@@ -135,6 +135,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
     <h2>Letterboxd</h2>
     <p id="diarybox" class="small" role="status"></p>
     <button id="again">Change file or username</button>
+    <details id="mine" hidden><summary></summary><div></div></details>
     <div id="saving">
       <h2></h2>
       <div id="saveoff">
@@ -473,7 +474,7 @@ async function run(quiet = false) {
   try {
     try { await loadEpisodes(); } catch (e) { failed++; }
     const todo = films.filter(f => {
-      if (myFixes()[f.key]) return false;
+      if (myFixes()[f.key]?.rec) return false;
       const m = mem.match.get(f.key);
       const x = findExtra(f);
       if (x && m && m.id !== x.id && m.status !== 'ignored') return true;
@@ -517,7 +518,7 @@ function renderProfile() {
 /* ---------- saving online, with a private link ---------- */
 // The link holds a random secret. The list's id and the key that locks it are both made from the secret,
 // so the server only ever has the id and a locked copy.
-const myFixes = () => mem.kv.get('fixes') || {}; // corrections made by hand: film key to {rec, at}
+const myFixes = () => mem.kv.get('fixes') || {}; // corrections made by hand: film key to {rec, at}. An undone one stays as {rec: null, at}, so other devices undo it too
 const toText = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); };
 const toBytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
@@ -878,16 +879,34 @@ function render() {
   $('filterbtn').ariaLabel = $('filterbtn').title = active ? `Filters (${active})` : 'Filters';
   renderFixes(); renderSaving(); renderShare();
 }
+async function copyText(button, text) {
+  const label = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch { button.textContent = "Couldn't copy"; }
+  setTimeout(() => { button.textContent = label; }, 2000);
+}
+function renderMine() {
+  const list = demo ? [] : films.map(f => ({f, x: myFixes()[f.key]})).filter(c => c.x?.rec).sort((a, b) => b.x.at - a.x.at);
+  // Only a confirmed match carries the automatic match's version number.
+  const what = ({status, title, year, directors, v}) => status === 'ignored' ? 'Ignored' : `${v ? 'Confirmed as' : 'Changed to'} ${title} (${year}), ${directors.map(d => d.name).join(', ') || 'no director listed'}`;
+  $('mine').hidden = !list.length;
+  $('mine').firstElementChild.textContent = `My corrections (${list.length})`;
+  $('mine').lastElementChild.replaceChildren(...list.map(({f, x}) => h('div', {className: 'fix linkrow'},
+    h('div', {}, `${f.name} (${f.year || 'no year'})`, h('span', {}, what(x.rec))),
+    h('button', {'aria-label': 'Undo the correction to ' + f.name, onclick: async e => {
+      e.target.disabled = true; e.target.textContent = 'Undoing…';
+      put('kv', 'fixes', {...myFixes(), [f.key]: {rec: null, at: Date.now()}}); put('match', f.key, null);
+      await run(true); // looks the film up again
+    }}, 'Undo'))),
+    h('p', {style: 'margin-top:12px'}, h('button', {onclick: e => copyText(e.target, list.map(({f, x}) => `${f.name} (${f.year || 'no year'}): ${what(x.rec)}${x.rec.id ? ` [${x.rec.id}]` : ''} ${f.uri}`.trim()).join('\n'))}, 'Copy this list')));
+}
 function renderFixes() {
+  renderMine();
   const bad = demo ? [] : films.filter(f => ['none', 'check', 'guess'].includes(mem.match.get(f.key)?.status));
   $('fixes').hidden = !bad.length;
   $('fixes').firstElementChild.textContent = `${bad.length} ${bad.length === 1 ? 'film needs' : 'films need'} checking`;
   $('fixes').lastElementChild.replaceChildren(
     h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Links to series work too. Ignore anything you don't want counted."),
-    h('p', {}, h('button', {onclick: async e => {
-      const text = bad.map(f => `${f.name} (${f.year || 'no year'})`).join('\n');
-      try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch { e.target.textContent = "Couldn't copy"; }
-    }}, 'Copy this list')),
+    h('p', {}, h('button', {onclick: e => copyText(e.target, bad.map(f => `${f.name} (${f.year || 'no year'})`).join('\n'))}, 'Copy this list')),
     ...bad.map(f => {
       const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
       const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
