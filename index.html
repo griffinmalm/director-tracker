@@ -795,17 +795,14 @@ function face(d) {
   i.onerror = () => i.replaceWith(initials());
   return i;
 }
-// Film ids are numbers; series look like t123, or t123s2 for one season, or t123s2e4 for one episode.
-function tmdbUrl(id) {
-  const [, show, season, episode] = String(id).match(/^t(\d+)(?:s(\d+))?(?:e(\d+))?$/) || [];
-  return 'https://www.themoviedb.org/' + (show ? `tv/${show}${season ? '/season/' + season : ''}${episode ? '/episode/' + episode : ''}` : 'movie/' + id);
-}
+// Letterboxd opens a film's page from its TMDB number. Series have a different numbering, so search for those by title.
+const filmUrl = f => typeof f.id === 'number' ? `https://letterboxd.com/tmdb/${f.id}/` : `https://letterboxd.com/search/films/${encodeURIComponent(f.title.replace(/[\/\\]/g, ' '))}/`;
 function filmCard(f) {
   const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
   const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series && kind(f) !== 'Miniseries' ? ', miniseries' : '')))];
-  const url = /^https:\/\/letterboxd\.com\//.test(f.url) ? f.url : tmdbUrl(f.id); // links can carry other people's data, so allow only these
+  const url = /^https:\/\/letterboxd\.com\//.test(f.url) ? f.url : filmUrl(f); // links can carry other people's data, so allow only these
   return h('a', {className: 'film', href: url, target: '_blank', rel: 'noopener'}, inner);
 }
 // Each film is listed once, under its first type that's ticked (or its first type, if none are).
@@ -913,7 +910,7 @@ $('lookup').onsubmit = async e => {
   const q = $('q').value.trim(), seq = ++lookSeq; if (!q) return;
   looked = null; $('results').textContent = 'Searching…';
   try {
-    const found = ((await ask('/tmdb/search/person', {query: q}))?.results || []).sort((a, b) => (b.known_for_department === 'Directing') - (a.known_for_department === 'Directing')).slice(0, 6);
+    const found = await ask('/people', {q}) || [];
     if (seq !== lookSeq) return;
     const choose = async p => {
       const s = ++lookSeq; $('results').textContent = 'Loading…';
@@ -924,9 +921,9 @@ $('lookup').onsubmit = async e => {
         looked = d; open.add('q' + d.id); render();
       } catch (x) { if (s === lookSeq) $('results').textContent = x.message; }
     };
-    if (!found.length) $('results').textContent = `No one called “${q}” on TMDB.`;
+    if (!found.length) $('results').textContent = `No directors called “${q}” on TMDB.`;
     else if (found.length === 1) choose(found[0]);
-    else $('results').replaceChildren(h('div', {className: 'row'}, found.map(p => h('button', {onclick: () => choose(p)}, p.name, p.known_for_department && h('span', {className: 'dim small'}, ' ' + p.known_for_department)))));
+    else $('results').replaceChildren(h('div', {className: 'row'}, found.map(p => h('button', {onclick: () => choose(p)}, p.name, h('span', {className: 'dim small'}, ' ' + p.known)))));
   } catch (x) { if (seq === lookSeq) $('results').textContent = x.message; }
 };
 

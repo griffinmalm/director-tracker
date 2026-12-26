@@ -4,8 +4,8 @@
 //   /films                  POST a list of films, get their TMDB matches and directors
 //   /directors              POST a list of TMDB person ids, get their filmographies
 //   /episodes?n=0           episodes of the shows Letterboxd lists one by one
-//   /tmdb/...               a few plain TMDB lookups (the app now only needs search/person;
-//                           the rest, /runtimes and /types are for older copies of the page)
+//   /people?q=name          people with that name who have directed something
+//   /tmdb/..., /runtimes and /types are for older copies of the page
 //   /saved/ID               GET, PUT or DELETE one person's saved list
 //   /shared/ID              GET a view-only list, or POST {token, data} to publish it (empty data turns it off)
 // Needs a secret called TMDB_KEY, and a D1 database bound as DB and set up with worker/schema.sql.
@@ -89,6 +89,35 @@ async function lookup(env, path, search) {
   const headers = {'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': SITE,
     'cache-control': r.ok ? 'public, max-age=3600' : 'no-store'};
   return new Response(r.body, {status: r.status, headers});
+}
+
+// TMDB's search finds everyone, and its "known for" label misses people like Greta Gerwig (Acting), so check their credits.
+async function people(env, q) {
+  if (!q || q.length > 200) return reply(400, {error: 'Type a name to look up.'});
+  const search = async page => {
+    const r = await tmdb(env, '/search/person', {query: q, page});
+    if (!r.ok) throw Error(`TMDB ${r.status}`);
+    return (await r.json()).results || [];
+  };
+  const directs = p => p.known_for_department === 'Directing';
+  const [first, second] = await Promise.all([search(1), search(2).catch(() => [])]);
+  const all = [...new Map([...first, ...second.filter(directs)].map(p => [p.id, p])).values()].slice(0, 30);
+  let failed = 0;
+  const found = (await Promise.all(all.map(async p => {
+    try {
+      const r = await tmdb(env, '/person/' + p.id, {append_to_response: 'movie_credits,tv_credits'});
+      if (!r.ok) throw Error();
+      const text = await r.text();
+      if (!text.includes('"job":"Director"')) return null; // skips reading most actors' long credits
+      const d = JSON.parse(text), of = c => (c?.crew || []).filter(x => x.job === 'Director');
+      const films = of(d.movie_credits), work = films.length || !directs(p) ? films : of(d.tv_credits);
+      if (!work.length) return null;
+      const top = work.reduce((a, b) => (b.vote_count || 0) > (a.vote_count || 0) ? b : a);
+      return {id: p.id, name: p.name, known: top.title || top.name, votes: top.vote_count || 0};
+    } catch { failed++; return null; }
+  }))).filter(Boolean).sort((a, b) => b.votes - a.votes).slice(0, 6);
+  if (failed && !found.length) return reply(502, {error: "Couldn't reach TMDB."});
+  return reply(200, found, failed ? 'no-store' : 'public, max-age=3600');
 }
 
 async function batch(env, ids, path, field) {
@@ -304,6 +333,7 @@ export default {
       if (request.headers.get('origin') !== SITE) return reply(403, {error: 'This only works from Director Tracker.'});
       if (pathname === '/diary') return await diary(searchParams.get('user'));
       if (lists) return await lists(request, env);
+      if (pathname === '/people') return await people(env, (searchParams.get('q') || '').trim());
       if (pathname === '/episodes') return await episodes(env, searchParams.get('n') || '');
       if (pathname === '/runtimes') return await batch(env, searchParams.get('ids'), 'movie', 'runtime');
       if (pathname === '/types') return await batch(env, searchParams.get('ids'), 'tv', 'type');
