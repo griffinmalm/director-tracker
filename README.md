@@ -4,7 +4,7 @@ Shows how much of each director's filmography you've seen, using your Letterboxd
 
 Open the site: https://griffinmalm.github.io/director-tracker/
 
-You need your Letterboxd export (Settings, Data, Export your data). If you also enter your Letterboxd username, films you log in your diary are added by themselves.
+You need your Letterboxd export (Settings, Data, Export your data). If you also enter your Letterboxd username, new films from your diary are added whenever you open the site.
 
 ## How it works
 

@@ -82,7 +82,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <p><button id="back" hidden>Back to the list</button></p>
   <div class="step">
     <h2>1. Your Letterboxd username (optional)</h2>
-    <p class="small">With this, films you log in your diary show up here by themselves. Your account needs to be public.</p>
+    <p class="small">With this, new films from your diary are added whenever you open this site. Your account needs to be public.</p>
     <form id="userform" class="row">
       <input id="user" class="grow" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Letterboxd username" placeholder="Username">
       <button>Save</button>
@@ -108,7 +108,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
 <section id="work" hidden>
   <h2 id="worklabel" role="status"></h2>
   <progress id="bar" max="1" value="0"></progress>
-  <p class="dim small">You can close this page partway. It picks up where it stopped.</p>
+  <p class="dim small">Keep this page open while it loads. If you close it, loading stops, and carries on from there when you come back.</p>
 </section>
 
 <section id="app" hidden>
@@ -446,7 +446,7 @@ async function loadDiary(user) {
 async function addDiary() {
   films = exported; diaryNote = '';
   const user = username();
-  if (!user) { await sync(); films = exported; if (username()) return addDiary(); diaryNote = 'Add your Letterboxd username to pick up new films by themselves.'; return; }
+  if (!user) { await sync(); films = exported; if (username()) return addDiary(); diaryNote = 'Add your Letterboxd username to add new diary films whenever you open this site.'; return; }
   let stale = '';
   try { await loadDiary(user); } catch (e) { stale = ` Couldn't refresh it: ${e.message}`; }
   await sync();
