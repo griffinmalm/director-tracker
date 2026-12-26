@@ -179,6 +179,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
       <label>Show as <select id="view"><option value="posters">Posters</option><option value="list">List</option></select></label>
     </fieldset>
   </div>
+  <p id="viewmore" class="small dim" role="status"></p>
   <div id="list"></div>
   <p style="margin-top:16px"><button id="more" hidden>Show more</button></p>
 </section>
@@ -465,6 +466,7 @@ async function addDiary() {
 async function run() {
   if (demo) restoreFilters();
   if (location.hash.startsWith('#view=')) history.replaceState(null, '', siteUrl());
+  $('viewmore').textContent = '';
   demo = false; failed = 0; trouble = '';
   view('work'); $('worklabel').textContent = 'Loading'; $('bar').value = 0;
   await addDiary();
@@ -618,11 +620,19 @@ let viewNote = '', viewBad = false;
 const randomText = () => toText(crypto.getRandomValues(new Uint8Array(16)));
 function viewState() {
   const seen = [...watchedIds()].sort(), series = [...new Map(mySeries.map(m => [m.id, m])).values()].sort((a, b) => a.id < b.id ? -1 : 1);
-  return {user: username(), seen, dirs: [...new Set(myDirectorIds())].sort((a, b) => a - b), series, filters: mem.kv.get('filters') || null};
+  const count = new Map();
+  for (const id of myDirectorIds()) count.set(id, (count.get(id) || 0) + 1);
+  const dirs = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id); // most seen first, because they load in this order
+  return {user: username(), seen, dirs, series, filters: mem.kv.get('filters') || null};
 }
 async function sendView(share, data) {
   const {path, key} = await openers(share.secret, '/shared/');
   return ask(path, {}, {method: 'POST', body: JSON.stringify({token: share.token, data: data ? await lock(key, data) : ''})});
+}
+// Filmographies this browser loaded long ago may not be in the shared database, which would make friends wait.
+async function prepare(share, ids) {
+  if (mem.kv.get('prepared') === share.secret) return;
+  try { await askAll('/directors', ids.map(id => ({ask: id})), 25, () => {}, () => {}); put('kv', 'prepared', share.secret); } catch { /* friends' browsers will do it */ }
 }
 const publish = () => inLine(async () => {
   const share = mem.kv.get('share');
@@ -631,6 +641,7 @@ const publish = () => inLine(async () => {
   if (text !== mem.kv.get('shared')) try {
     await sendView(share, state);
     put('kv', 'shared', text); viewNote = ''; viewBad = false;
+    prepare(share, state.dirs); // carries on in the background
   } catch (e) {
     viewBad = true;
     if (e.status === 410) { put('kv', 'share', null); put('kv', 'shareAt', Date.now()); viewNote = 'This link was turned off from another device.'; }
@@ -690,13 +701,26 @@ async function openView() {
     if (!got) throw Error('Nothing is shared at that link. It may have been turned off.');
     const s = await unlock(key, got.data);
     try { await loadEpisodes(); } catch { /* only affects a few titles */ }
-    const missed = await loadDirectors(s.dirs, (n, t) => { $('worklabel').textContent = `Loading filmographies: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = n / t; });
-    if (missed) $('linkmsg').textContent = "Some of this list couldn't be loaded. Refresh to try again.";
+    const TOP = 50; // enough to show the page, and the rest follow
+    let missed = await loadDirectors(s.dirs.slice(0, TOP), (n, t) => { $('worklabel').textContent = `Loading filmographies: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = n / t; });
     demo = 'view'; viewOf = String(s.user || ''); demoSeen = new Set(s.seen);
-    demoDirs = new Map(s.dirs.filter(id => mem.dir.has(id)).map(id => [id, mem.dir.get(id)]));
+    const refresh = () => { demoDirs = new Map(s.dirs.filter(id => mem.dir.has(id)).map(id => [id, mem.dir.get(id)])); };
+    refresh();
     viewSeries = s.series.map(({id, title, date, poster, genres, short, series, directors}) => ({id, title, date, poster, genres: genres || [], short, series, directors}));
     if (s.filters) restoreFilters(s.filters);
     view('app'); render();
+    const rest = s.dirs.slice(TOP), here = () => demo === 'view' && !$('app').hidden;
+    let drawn = Date.now();
+    loadDirectors(rest, (n, t) => {
+      if (!here()) return;
+      $('viewmore').textContent = `Loading more directors: ${n.toLocaleString()} of ${t.toLocaleString()}`;
+      if (Date.now() - drawn > 4000) { drawn = Date.now(); refresh(); render(); }
+    }).catch(() => rest.length).then(n => {
+      if (demo !== 'view') return; // they've moved on to their own list
+      missed += n;
+      $('viewmore').textContent = missed ? "Some directors couldn't be loaded. Refresh to try again." : '';
+      if (here()) { refresh(); render(); }
+    });
     return true;
   } catch (e) {
     demo = false; restoreFilters(); view('setup');
