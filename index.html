@@ -42,8 +42,8 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 .copy .tick,.copy.done .chain{display:none}.copy.done .tick{display:inline}.copy.done{background:var(--on);border-color:var(--on);color:var(--btn)}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
 #lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
 #toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-#toolbar h2{margin:0;flex:1 0 180px}#toolbar button,#toolbar select{font-size:15px;padding:6px 10px;min-height:36px}#filterbtn{display:flex;align-items:center;gap:6px}#filterbtn span:empty{display:none}
-.switch{display:flex}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+#toolbar h2{margin:0;flex:1 1 0;min-width:0;overflow-wrap:anywhere}#toolbar button,#toolbar select,.switch button{font-size:15px;padding:6px 10px;min-height:36px}#filterbtn{display:flex;align-items:center;gap:6px}#filterbtn span:empty{display:none}
+.switch{display:flex;flex-basis:100%}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
 .switch [aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--btn)}
 [aria-expanded=true]:is(#setbtn,#sharebtn,#filterbtn){border-color:var(--on);color:var(--on)}
 fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 20px}fieldset:last-child{margin:0}
@@ -149,17 +149,17 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <p id="savewarn" class="warn small" hidden><span></span> <button id="saveopen" class="link">Open settings</button></p>
   <details id="fixes" hidden><summary></summary><div></div></details>
 
-  <form id="lookup"><input id="q" type="search" aria-label="Look up any director" placeholder="Look up any director" autocomplete="off"><button>Look up</button></form>
+  <form id="lookup"><input id="q" type="search" aria-label="Look up any director" placeholder="Look up any director" autocomplete="off"><button aria-label="Look up" title="Look up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM21 21l-4.35-4.35"/></svg></button></form>
   <div id="results" aria-live="polite"></div>
 
   <div id="toolbar">
     <h2 id="listhead">Your directors</h2>
     <select id="sort" aria-label="Sort by"><option value="seen">Most seen</option><option value="pct">Highest %</option><option value="left">Fewest left</option></select>
-    <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="true">Everything</button><button id="onlyfeatures" aria-pressed="false">Features only</button></div>
     <button id="filterbtn" aria-expanded="false" aria-controls="filters" aria-label="Filters" title="Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg><span></span></button>
   </div>
   <div id="filters" class="panel" hidden>
-    <fieldset><legend>Count, along with features</legend>
+    <fieldset><legend>What counts</legend>
+      <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="true">Everything</button><button id="onlyfeatures" aria-pressed="false">Features only</button></div>
       <label><input id="shorts" type="checkbox" checked> Shorts</label>
       <label><input id="docs" type="checkbox" checked> Documentaries</label>
       <label><input id="tv" type="checkbox" checked> TV movies</label>
@@ -764,6 +764,7 @@ window.addEventListener('hashchange', async () => { if (location.hash.startsWith
 
 /* ---------- drawing ---------- */
 function view(v) {
+  if ($(v).hidden) scrollTo(0, 0); // a new screen starts at the top
   for (const s of ['setup', 'work', 'app']) $(s).hidden = s !== v;
   $('tagline').hidden = v === 'app';
   $('setbtn').hidden = $('sharebtn').hidden = v !== 'app' || !!demo;
@@ -860,7 +861,7 @@ function render() {
   const types = TYPE_BOXES.filter(id => $(id).checked).length;
   $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
   $('onlyfeatures').setAttribute('aria-pressed', String(!types));
-  const active = (types > 0 && types < TYPE_BOXES.length) + (min !== 3) + hideDone;
+  const active = (types < TYPE_BOXES.length) + (min !== 3) + hideDone;
   $('filterbtn').lastElementChild.textContent = active || '';
   $('filterbtn').ariaLabel = $('filterbtn').title = active ? `Filters (${active})` : 'Filters';
   renderFixes(); renderSaving(); renderShare();
