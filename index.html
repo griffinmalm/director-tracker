@@ -797,7 +797,7 @@ async function openView() {
     const refresh = () => { demoDirs = new Map(s.dirs.filter(id => mem.dir.has(id)).map(id => [id, mem.dir.get(id)])); };
     refresh();
     viewSeries = s.series.map(({id, title, date, poster, genres, short, series, directors}) => ({id, title, date, poster, genres: genres || [], short, series, directors}));
-    if (s.filters) restoreFilters(s.filters);
+    restoreFilters(s.filters || {}); // theirs, or the defaults
     view('app'); render();
     const rest = s.dirs.slice(TOP), here = () => demo === 'view' && !$('app').hidden;
     let drawn = Date.now();
