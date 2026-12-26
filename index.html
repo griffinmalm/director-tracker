@@ -544,10 +544,11 @@ function showSaved() {
   shown = 50; view('app'); render();
   return true;
 }
-let refreshing = false, refreshAgain = false, refreshNote = '';
+let refreshing = false, refreshAgain = false, refreshNote = '', noteTimer = 0;
 async function refreshDiary(opening = false) {
   if (refreshing) { refreshAgain ||= opening; return; }
   const before = new Set(films.map(f => sameFilm(f.name, f.year)));
+  clearTimeout(noteTimer);
   refreshing = true; refreshNote = 'Checking…'; renderProfile();
   try {
     await run(true);
@@ -555,6 +556,7 @@ async function refreshDiary(opening = false) {
     refreshNote = diaryFailed ? "Couldn't reach your diary. Try again later." : !added ? opening ? '' : 'No new films' : added === 1 ? '1 new film added' : `${added} new films added`;
   } catch { refreshNote = 'Something went wrong. Refresh the page and try again.'; }
   refreshing = false; renderProfile();
+  noteTimer = setTimeout(() => { refreshNote = ''; renderProfile(); }, 4000);
   if (refreshAgain) { refreshAgain = false; refreshDiary(true); }
 }
 // Letterboxd's logo, shape from Simple Icons (CC0). Only for links to Letterboxd.
