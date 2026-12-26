@@ -38,6 +38,8 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 .panel h2{font-size:16px;margin:0 0 6px}.panel p{margin:0 0 10px}.panel p:last-child{margin-bottom:0}.panel p:empty{display:none}
 .linkrow{display:flex;align-items:center;justify-content:space-between;gap:16px}.linkrow+.linkrow{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.linkrow+p{margin-top:12px}
 .linkrow strong,.linkrow span{display:block}.linkrow span{font-size:14px;color:var(--dim)}
+#qbox{position:relative;min-width:0}#q{width:100%;padding-right:42px}#q::-webkit-search-cancel-button{display:none}
+#clearq{position:absolute;right:0;top:0;bottom:0;padding:0 11px;border:0;background:none;color:var(--dim)}#clearq svg{width:18px;height:18px}
 #profilebar{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;min-height:36px;margin-bottom:6px}#profilebar[hidden],#profilebar:has(#profile:empty){display:none}
 #refresh{border:0;background:none;padding:8px;color:var(--on)}#refresh svg{width:18px;height:18px}#refresh:disabled svg{animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#refresh:disabled svg{animation:none}}
 .copy{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--on)}button svg,#sortbox svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -152,7 +154,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <p id="savewarn" class="warn small" hidden><span></span> <button id="saveopen" class="link">Open settings</button></p>
   <details id="fixes" hidden><summary></summary><div></div></details>
 
-  <form id="lookup"><input id="q" type="search" aria-label="Look up any director" placeholder="Look up any director" autocomplete="off"><button aria-label="Look up" title="Look up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM21 21l-4.35-4.35"/></svg></button></form>
+  <form id="lookup"><div id="qbox" class="grow"><input id="q" type="search" aria-label="Look up any director" placeholder="Look up any director" autocomplete="off"><button type="button" id="clearq" aria-label="Clear search" title="Clear search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><button aria-label="Look up" title="Look up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM21 21l-4.35-4.35"/></svg></button></form>
   <div id="results" aria-live="polite"></div>
 
   <div id="toolbar">
@@ -905,6 +907,9 @@ function renderFixes() {
 
 /* ---------- lookup ---------- */
 let lookSeq = 0;
+$('q').oninput = () => { $('clearq').hidden = !$('q').value && !$('results').childNodes.length; };
+$('q').onkeydown = e => { if (e.key === 'Escape') clearSearch(); };
+$('clearq').onclick = () => { clearSearch(); $('q').focus(); };
 $('lookup').onsubmit = async e => {
   e.preventDefault();
   const q = $('q').value.trim(), seq = ++lookSeq; if (!q) return;
@@ -928,7 +933,8 @@ $('lookup').onsubmit = async e => {
 };
 
 /* ---------- setup ---------- */
-function resetLookup() { looked = null; lookSeq++; open.clear(); $('q').value = ''; $('results').replaceChildren(); }
+function clearSearch() { looked = null; lookSeq++; $('q').value = ''; $('results').replaceChildren(); $('clearq').hidden = true; }
+function resetLookup() { clearSearch(); open.clear(); }
 function maybeRun() { if (exported.length) { resetLookup(); run(); } }
 async function saveUser() {
   const msg = $('usermsg');
