@@ -16,7 +16,7 @@
 import {lookups, EPISODE_SHOWS} from './films.js';
 
 const SITE = 'https://griffinmalm.github.io'; // only pages on this site can read the answer
-const CACHE_SECONDS = 900;
+const CACHE_SECONDS = 60; // short, so the refresh button finds new films, but it can't flood Letterboxd
 
 const ENTITIES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"};
 const char = (code, whole) => code <= 0x10ffff ? String.fromCodePoint(code) : whole;
@@ -62,7 +62,7 @@ async function diary(name) {
   }
   if (feed.status === 404) return reply(404, {error: 'No Letterboxd account with that name.'});
   if (!feed.ok) return reply(502, {error: `Letterboxd refused the request (${feed.status}).`});
-  return reply(200, parseFeed(await feed.text()), `public, max-age=${CACHE_SECONDS}`);
+  return reply(200, parseFeed(await feed.text()));
 }
 
 const PATHS = /^\/(search\/(movie|tv|person)|movie\/\d+(\/release_dates)?|tv\/\d+(\/season\/\d+)?|person\/\d+)$/;
