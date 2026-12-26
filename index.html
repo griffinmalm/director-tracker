@@ -123,8 +123,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
     <div class="row"><button id="hintsave" class="main">Save my list</button><button id="hintclose">Not now</button></div>
   </div>
   <div id="sharing" class="panel" hidden>
-    <div class="linkrow"><div><strong>My list</strong><span>Friends can look, but not change it. Shows your films and Letterboxd username. <button id="viewstop" class="link" hidden>Turn off</button></span></div><button id="viewsend" class="copy" aria-label="Copy view-only link to my list" title="Copy view-only link to my list"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
-    <div class="linkrow"><div><strong>Director Tracker</strong><span>Friends can make their own list.</span></div><button id="sitesend" class="copy" aria-label="Copy link to the site" title="Copy link to the site"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
+    <div class="linkrow"><div><strong>Share my list</strong><span>Friends can look, but not change it, and can start their own. Shows your films and Letterboxd username. <button id="viewstop" class="link" hidden>Turn off</button></span></div><button id="viewsend" class="copy" aria-label="Copy view-only link to my list" title="Copy view-only link to my list"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
     <p id="viewmsg" class="small" role="status"></p>
   </div>
   <div id="settings" class="panel" hidden>
@@ -654,7 +653,6 @@ async function copyLink(button, url) {
   setTimeout(() => button.classList.remove('done'), 2000);
 }
 function shareMessage(text, bad = false) { viewNote = text; viewBad = bad; renderShare(); }
-$('sitesend').onclick = async e => { await copyLink(e.currentTarget, siteUrl()); shareMessage('Link copied.'); };
 $('savecopy').onclick = e => copyLink(e.currentTarget, privateUrl());
 // The first tap also creates the link.
 $('viewsend').onclick = async e => {
