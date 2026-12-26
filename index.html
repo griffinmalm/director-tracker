@@ -334,9 +334,20 @@ async function filmById(f) {
   if (!got || got.failed) { if (got === false) return false; throw Error('The lookup failed. Try again.'); }
   return got;
 }
-const freshDirector = id => { const d = mem.dir.get(id); return d?.v === DIR_VERSION && Date.now() - d.at < 30 * DAY && d; };
+const freshDirector = id => { const d = mem.dir.get(id); return d?.v === DIR_VERSION && Date.now() - d.at < 7 * DAY && d; }; // the server keeps them for 7 days too
 const loadDirectors = (ids, tick = () => {}) => askAll('/directors', ids.filter(id => !freshDirector(id)).map(id => ({ask: id})), 25,
   (x, d) => { if (d) put('dir', x.ask, {...d, v: DIR_VERSION}); }, tick);
+// A film you've seen that isn't in its director's saved list is probably new, so get a newer list.
+function missingFilms() {
+  const ids = new Set();
+  for (const f of films) {
+    const m = mem.match.get(f.key);
+    if (typeof m?.id !== 'number' || m.status === 'guess') continue;
+    for (const {id} of m.directors) { const d = mem.dir.get(id); if (d && Date.now() - d.at > DAY && !d.films.some(x => x.id === m.id)) ids.add(id); }
+  }
+  return [...ids];
+}
+const updateDirectors = ids => askAll('/directors?update=1', ids.map(id => ({ask: id})), 25, (x, d) => { if (d) put('dir', x.ask, {...d, v: DIR_VERSION}); }, () => {});
 async function loadDirector(id) {
   if (freshDirector(id)) return freshDirector(id);
   if (await loadDirectors([id])) throw Error('The lookup failed. Try again.');
@@ -423,7 +434,7 @@ const typesOf = f => [f.series && 'mini', f.short && 'shorts', f.genres.includes
 function score(d, seen) {
   const today = new Date().toISOString().slice(0, 10);
   const extra = [...extraTitles(), ...mySeries].filter(m => m.directors.some(x => x.id === d.id) && !d.films.some(f => f.id === m.id));
-  const released = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && f.date && f.date <= today && (!f.video || seen.has(f.id)))
+  const released = [...d.films, ...new Map(extra.map(m => [m.id, m])).values()].filter(f => !isLost(d, f) && (seen.has(f.id) || (f.date && f.date <= today && !f.video)))
     .sort((a, b) => a.date < b.date ? -1 : 1);
   const counted = released.filter(f => {
     const t = typesOf(f);
@@ -527,6 +538,7 @@ async function run(quiet = false) {
     const ids = [...new Set(myDirectorIds())].filter(id => !freshDirector(id));
     const t2 = step('Loading filmographies'); t2(0, ids.length);
     failed += await loadDirectors(ids, t2);
+    failed += await updateDirectors(missingFilms());
   } catch (e) { failed++; trouble = e.message; }
   if (!quiet) { shown = 50; view('app'); }
   if (quiet && shownState() === before) renderNotes(); else render(); // don't disturb the page for nothing

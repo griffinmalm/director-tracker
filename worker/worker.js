@@ -2,7 +2,7 @@
 //   /check?user=name        is everything set up? (open this in a browser)
 //   /diary?user=name        that person's recent Letterboxd diary films
 //   /films                  POST a list of films, get their TMDB matches and directors
-//   /directors              POST a list of TMDB person ids, get their filmographies
+//   /directors              POST a list of TMDB person ids, get their filmographies (?update for a newer copy)
 //   /episodes?n=0           episodes of the shows Letterboxd lists one by one
 //   /people?q=name          people with that name who have directed something
 //   /tmdb/..., /runtimes and /types are for older copies of the page
@@ -140,6 +140,7 @@ async function batch(env, ids, path, field) {
    Each request answers what the database has, then works out as many of the rest as fits.
    Answers are in the order asked: null means ask again, false means TMDB doesn't have it. */
 const MATCH_VERSION = 1, DIR_VERSION = 1; // raise these when films.js changes, so shared results are worked out again
+const DIRECTOR_DAYS = 7; // how long a filmography is kept before it's looked up again
 const DAY = 86400000, MAX_LOOKUPS = 46; // lookups per request: the free plan allows 50
 class Busy extends Error {}
 class BadKey extends Error {}
@@ -204,12 +205,13 @@ async function films(request, env) {
   return raw(keys.map(k => have.get(k) ?? 'null'));
 }
 
-async function directors(request, env) {
+// With `update`, one that's more than a day old is looked up again: the visitor has seen a film that's missing from it.
+async function directors(request, env, update) {
   const list = await readList(request, 25, n => whole(n) && n > 0);
   if (!list) return reply(400, {error: 'Send up to 25 ids.'});
   const now = Date.now(), have = new Map(), old = new Map();
   for (const r of await shared(env, 'SELECT id, v, done, expires, data FROM directors WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(list)))
-    r.done && r.v === DIR_VERSION && r.expires > now ? have.set(r.id, r.data) : old.set(r.id, r);
+    r.done && r.v === DIR_VERSION && r.expires > now + (update ? DIRECTOR_DAYS - 1 : 0) * DAY ? have.set(r.id, r.data) : old.set(r.id, r);
   const get = counted(env), {startDirector, continueDirector} = lookups(get);
   let error = null, worked = false;
   for (const id of new Set(list)) {
@@ -228,7 +230,7 @@ async function directors(request, env) {
       if (done) { delete d.todo; d.at = now; }
       const data = JSON.stringify(d);
       const kept = await shared(env, `INSERT INTO directors (id, v, done, expires, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE
-        SET v = excluded.v, done = excluded.done, expires = excluded.expires, data = excluded.data RETURNING id`, id, DIR_VERSION, +done, now + (done ? 30 : 1) * DAY, data);
+        SET v = excluded.v, done = excluded.done, expires = excluded.expires, data = excluded.data RETURNING id`, id, DIR_VERSION, +done, now + (done ? DIRECTOR_DAYS : 1) * DAY, data);
       if (done) have.set(id, data);
       else if (!kept.length) return reply(503, {error: "The database isn't answering, so long filmographies can't be loaded."});
     } catch (e) {
@@ -332,7 +334,7 @@ export default {
       // Keeps other websites off the key. Scripts can fake this, but can only reach the lookups above.
       if (request.headers.get('origin') !== SITE) return reply(403, {error: 'This only works from Director Tracker.'});
       if (pathname === '/diary') return await diary(searchParams.get('user'));
-      if (lists) return await lists(request, env);
+      if (lists) return await lists(request, env, searchParams.has('update'));
       if (pathname === '/people') return await people(env, (searchParams.get('q') || '').trim());
       if (pathname === '/episodes') return await episodes(env, searchParams.get('n') || '');
       if (pathname === '/runtimes') return await batch(env, searchParams.get('ids'), 'movie', 'runtime');
