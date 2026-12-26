@@ -444,6 +444,18 @@ async function loadDiary(user) {
   put('kv', 'diary', [...new Map([...old, ...d].map(f => [key(f), f])).values()]); // the feed only has recent films, so keep earlier ones
   return d.length;
 }
+// Puts the saved export and the saved diary together. Returns the films only the diary has.
+function joinDiary() {
+  const byFilm = new Map((mem.kv.get('diary') || []).map(d => [sameFilm(d.title, d.year), d]));
+  films = exported.map(f => {
+    const k = sameFilm(f.name, f.year), d = byFilm.get(k);
+    byFilm.delete(k);
+    return d ? {...f, movie: d.movie, tv: d.tv} : f;
+  });
+  const added = [...byFilm].map(([k, d]) => ({key: 'diary|' + k, name: d.title, year: d.year, uri: '', movie: d.movie, tv: d.tv}));
+  films = films.concat(added);
+  return added;
+}
 async function addDiary() {
   const user = username();
   if (!user) { await sync(); films = exported; if (username()) return addDiary(); diaryNote = 'Add your Letterboxd username to add new diary films whenever you open this site.'; return; }
@@ -453,14 +465,7 @@ async function addDiary() {
   films = exported;
   if (username() !== user) return addDiary(); // changed on another device
   if (mem.kv.get('diaryOf') !== user) { diaryNote = `Couldn't load ${user}'s diary.${stale}`; return; }
-  const byFilm = new Map((mem.kv.get('diary') || []).map(d => [sameFilm(d.title, d.year), d]));
-  films = exported.map(f => {
-    const k = sameFilm(f.name, f.year), d = byFilm.get(k);
-    byFilm.delete(k);
-    return d ? {...f, movie: d.movie, tv: d.tv} : f;
-  });
-  const added = [...byFilm].map(([k, d]) => ({key: 'diary|' + k, name: d.title, year: d.year, uri: '', movie: d.movie, tv: d.tv}));
-  films = films.concat(added);
+  const added = joinDiary();
   diaryNote = `${user}'s diary: ${added.length ? added.length + ' added since your export.' : 'nothing newer than your export.'}${stale}`;
 }
 // The first version didn't record which matches were made by hand, so all of its matches were saved as corrections, dated 0.
@@ -496,6 +501,7 @@ async function run(quiet = false) {
   $('viewmore').textContent = '';
   demo = false; failed = 0; trouble = '';
   if (!quiet) { view('work'); $('worklabel').textContent = 'Loading'; $('bar').value = 0; }
+  const before = quiet && shownState();
   await addDiary();
   const step = (label) => (n, t) => { $('worklabel').textContent = `${label}: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = t ? n / t : 1; };
   try {
@@ -521,19 +527,35 @@ async function run(quiet = false) {
     failed += await loadDirectors(ids, t2);
   } catch (e) { failed++; trouble = e.message; }
   if (!quiet) { shown = 50; view('app'); }
-  render(); publish();
+  if (quiet && shownState() === before) renderNotes(); else render(); // don't disturb the page for nothing
+  publish();
 }
-let refreshing = false, refreshNote = '';
-async function refreshDiary() {
-  if (refreshing) return;
+const shownState = () => JSON.stringify([films.map(f => { const m = mem.match.get(f.key); return [f.key, m?.id, m?.status, myFixes()[f.key]?.at]; }), [...new Set(myDirectorIds())].map(id => mem.dir.get(id)?.at), mem.kv.get('episodes')?.at]);
+// Shows what this browser already has, if that's nearly everything, so opening the site doesn't mean waiting.
+function showSaved() {
+  if (demo) restoreFilters();
+  if (location.hash.startsWith('#view=')) history.replaceState(null, '', siteUrl());
+  $('viewmore').textContent = '';
+  demo = false; failed = 0; trouble = '';
+  films = exported;
+  if (username() && mem.kv.get('diaryOf') === username()) joinDiary();
+  const ids = [...new Set(myDirectorIds())], most = (list, has) => list.filter(has).length >= list.length * .9;
+  if (!mem.kv.get('episodes') || !most(films, f => mem.match.get(f.key)) || !most(ids, id => mem.dir.get(id))) return false;
+  shown = 50; view('app'); render();
+  return true;
+}
+let refreshing = false, refreshAgain = false, refreshNote = '';
+async function refreshDiary(opening = false) {
+  if (refreshing) { refreshAgain ||= opening; return; }
   const before = new Set(films.map(f => sameFilm(f.name, f.year)));
   refreshing = true; refreshNote = 'Checking…'; renderProfile();
   try {
     await run(true);
     const added = films.filter(f => !before.has(sameFilm(f.name, f.year))).length;
-    refreshNote = diaryFailed ? "Couldn't reach your diary. Try again later." : !added ? 'No new films' : added === 1 ? '1 new film added' : `${added} new films added`;
+    refreshNote = diaryFailed ? "Couldn't reach your diary. Try again later." : !added ? opening ? '' : 'No new films' : added === 1 ? '1 new film added' : `${added} new films added`;
   } catch { refreshNote = 'Something went wrong. Refresh the page and try again.'; }
   refreshing = false; renderProfile();
+  if (refreshAgain) { refreshAgain = false; refreshDiary(true); }
 }
 // Letterboxd's logo, shape from Simple Icons (CC0). Only for links to Letterboxd.
 const LETTERBOXD_LOGO = '<svg viewBox="0 7 24 10" aria-hidden="true"><circle cx="12" cy="12" r="4.3" fill="#fff"/><path fill="#ff8000" d="M8.224 14.352a4.447 4.447 0 0 1-3.775 2.092C1.992 16.444 0 14.454 0 12s1.992-4.444 4.45-4.444c1.592 0 2.988.836 3.774 2.092-.427.682-.673 1.488-.673 2.352s.246 1.67.673 2.352z"/><path fill="#00e054" d="M15.101 12c0-.864.247-1.67.674-2.352-.786-1.256-2.183-2.092-3.775-2.092s-2.989.836-3.775 2.092c.427.682.674 1.488.674 2.352s-.247 1.67-.674 2.352c.786 1.256 2.183 2.092 3.775 2.092s2.989-.836 3.775-2.092A4.42 4.42 0 0 1 15.1 12z"/><path fill="#40bcf4" d="M19.551 7.556a4.447 4.447 0 0 0-3.775 2.092c.427.682.673 1.488.673 2.352s-.246 1.67-.673 2.352a4.447 4.447 0 0 0 3.775 2.092C22.008 16.444 24 14.454 24 12s-1.992-4.444-4.45-4.444z"/></svg>';
@@ -883,6 +905,12 @@ function dirRow(s, prefix) {
 }
 
 let looked = null;
+function renderNotes() {
+  $('diarybox').textContent = demo ? '' : `${films.length.toLocaleString()} ${films.length === 1 ? 'film' : 'films'} watched. ${diaryNote}`;
+  $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
+  $('retry').hidden = demo || !failed;
+  renderProfile(); renderSaving(); renderShare();
+}
 function render() {
   const seen = watchedIds(), min = Math.max(1, +$('min').value || 1), hideDone = $('hidedone').checked;
   const mine = demo ? new Set(demoDirs.keys()) : new Set(myDirectorIds());
@@ -895,9 +923,8 @@ function render() {
   $('list').replaceChildren(...(all.length ? all.slice(0, shown).map(s => dirRow(s, 'r')) : [h('p', {className: 'dim', style: 'margin-top:16px'}, hideDone && done ? "You've completed every director that matches these filters." : 'No directors match these filters.')]));
   $('more').hidden = all.length <= shown;
   if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
-  $('diarybox').textContent = demo ? '' : `${films.length.toLocaleString()} ${films.length === 1 ? 'film' : 'films'} watched. ${diaryNote}`;
-  $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
-  $('retry').hidden = demo || !failed; $('sampleonly').hidden = !demo;
+  renderNotes();
+  $('sampleonly').hidden = !demo;
   const name = demo === 'view' && (viewOf ? viewOf + "'s" : "A friend's");
   $('sampleonly').firstElementChild.textContent = name ? `You're looking at ${viewOf ? name : "a friend's"} list.` : 'This is sample data.';
   renderProfile();
@@ -929,7 +956,7 @@ function renderMine() {
     h('div', {}, `${f.name} (${f.year || 'no year'})`, h('span', {}, what(x.rec))),
     h('button', {'aria-label': 'Undo the correction to ' + f.name, onclick: async e => {
       e.target.disabled = true; e.target.textContent = 'Undoing…';
-      put('kv', 'fixes', {...myFixes(), [f.key]: {rec: null, at: Date.now()}}); put('match', f.key, null);
+      put('kv', 'fixes', {...myFixes(), [f.key]: {rec: null, at: Date.now()}}); put('match', f.key, null); render();
       await run(true); // looks the film up again
     }}, 'Undo'))),
     h('p', {style: 'margin-top:12px'}, h('button', {onclick: e => copyText(e.target, list.map(({f, x}) => `${f.name} (${f.year || 'no year'}): ${what(x.rec)}${x.rec.id ? ` [${x.rec.id}]` : ''} ${f.uri}`.trim()).join('\n'))}, 'Copy this list')));
@@ -989,7 +1016,11 @@ $('lookup').onsubmit = async e => {
 /* ---------- setup ---------- */
 function clearSearch() { looked = null; lookSeq++; $('q').value = ''; $('results').replaceChildren(); $('clearq').hidden = true; }
 function resetLookup() { clearSearch(); open.clear(); }
-function maybeRun() { if (exported.length) { resetLookup(); run(); } }
+function maybeRun() {
+  if (!exported.length) return;
+  resetLookup();
+  if (showSaved()) refreshDiary(true); else run();
+}
 async function saveUser() {
   const msg = $('usermsg');
   // Accept a pasted profile link or @name too.
@@ -1026,7 +1057,7 @@ document.ondrop = e => e.preventDefault();
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); takeFile(e.dataTransfer.files[0]); };
-$('refresh').onclick = refreshDiary;
+$('refresh').onclick = () => refreshDiary();
 $('leave').onclick = () => exported.length ? maybeRun() : $('again').onclick();
 $('again').onclick = () => { $('user').value = username(); $('usermsg').textContent = ''; $('back').hidden = !demo && !exported.length; view('setup'); };
 $('back').onclick = () => { view('app'); render(); };
@@ -1034,7 +1065,7 @@ $('sharebtn').onclick = () => { if (!viewBad) viewNote = ''; renderShare(); pane
 $('setbtn').onclick = () => { panel('settings', $('settings').hidden); renderSaving(); };
 $('filterbtn').onclick = () => panel('filters', $('filters').hidden);
 $('saveopen').onclick = () => { panel('settings', true); renderSaving(); $('settings').scrollIntoView({block: 'nearest'}); };
-$('retry').onclick = run;
+$('retry').onclick = () => run();
 
 const TYPE_BOXES = ['shorts', 'docs', 'tv', 'mini'];
 // Filters are remembered, and saved online with the films. Changes made while looking at the sample aren't.
