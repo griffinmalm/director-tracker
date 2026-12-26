@@ -703,7 +703,7 @@ async function openView() {
     try { await loadEpisodes(); } catch { /* only affects a few titles */ }
     const TOP = 50; // enough to show the page, and the rest follow
     let missed = await loadDirectors(s.dirs.slice(0, TOP), (n, t) => { $('worklabel').textContent = `Loading filmographies: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = n / t; });
-    demo = 'view'; viewOf = String(s.user || ''); demoSeen = new Set(s.seen);
+    demo = 'view'; viewOf = /^\w{1,40}$/.test(s.user) ? s.user : ''; demoSeen = new Set(s.seen);
     const refresh = () => { demoDirs = new Map(s.dirs.filter(id => mem.dir.has(id)).map(id => [id, mem.dir.get(id)])); };
     refresh();
     viewSeries = s.series.map(({id, title, date, poster, genres, short, series, directors}) => ({id, title, date, poster, genres: genres || [], short, series, directors}));
@@ -844,7 +844,8 @@ function render() {
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
   $('retry').hidden = demo || !failed; $('sampleonly').hidden = !demo;
   const name = demo === 'view' && (viewOf ? viewOf + "'s" : "A friend's");
-  $('sampleonly').firstElementChild.textContent = name ? `You're looking at ${viewOf ? name : "a friend's"} list.` : 'This is sample data.';
+  $('sampleonly').firstElementChild.replaceChildren(...(!name ? ['This is sample data.'] : !viewOf ? ["You're looking at a friend's list."] :
+    ["You're looking at ", h('a', {href: `https://letterboxd.com/${viewOf}/`, target: '_blank', rel: 'noopener'}, viewOf), "'s list."]));
   $('leave').textContent = exported.length ? 'Back to my films' : 'Create my own list';
   $('listhead').textContent = name ? name + ' directors' : 'Your directors';
   $('app').classList.toggle('aslist', $('view').value === 'list');
