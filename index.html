@@ -640,7 +640,7 @@ function filmCard(f) {
   const blank = () => h('div', {className: 'poster none', 'aria-hidden': 'true'}, f.title);
   let p = blank();
   if (f.poster) { p = h('img', {className: 'poster', src: IMG + 'w185' + f.poster, alt: '', loading: 'lazy'}); const im = p; im.onerror = () => im.replaceWith(blank()); }
-  const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series ? ', miniseries' : '')))];
+  const inner = [p, h('div', {}, f.title + ' ', h('span', {className: 'dim'}, f.date.slice(0, 4) + (f.series && kind(f) !== 'Miniseries' ? ', miniseries' : '')))];
   return h('a', {className: 'film', href: f.url || tmdbUrl(f.id), target: '_blank', rel: 'noopener'}, inner);
 }
 // Each film is listed once, under its first type that's ticked (or its first type, if none are).
