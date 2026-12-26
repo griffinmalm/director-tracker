@@ -58,15 +58,17 @@ legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:600;color:var(--di
 fieldset label{display:flex;gap:6px;align-items:center}fieldset input[type=number]{width:64px}
 progress{width:100%;height:10px;accent-color:var(--on)}
 .dir{border-bottom:1px solid var(--line)}
-.dir>button{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;width:100%;border:0;border-radius:0;padding:14px 0;text-align:left;align-items:center}
-.dir>button:hover .name{text-decoration:underline}
+.line{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;padding:14px 0;align-items:center}
+.nameline{display:flex;align-items:center}
+.line .name{border:0;border-radius:0;padding:0;background:none;text-align:left;min-width:0}.line:hover .name{text-decoration:underline}
+.name::after{content:"";position:absolute;inset:0;cursor:pointer}.line .name:focus-visible{outline:none}.name:focus-visible::after{outline:2px solid var(--on)}/* the whole row opens the director */
+.nameline .lblink{position:relative;z-index:1;flex:none;padding:10px;margin:-10px 0}/* except the logo */
 .face{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--off);display:grid;place-items:center;font-size:14px;font-weight:600;overflow:hidden}
 .name{font-weight:600;font-size:17px;overflow-wrap:anywhere}
 .pct{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
 .ticks{display:flex;gap:2px;height:8px;margin-top:6px}
 .ticks i{flex:1;background:var(--off);border-radius:1px}.ticks i.on{background:var(--on)}
 .ticks.solid{background:var(--off);gap:0}.ticks.solid i{flex:none}
-h4{font-size:15px;margin:14px 0 8px}
 .more{margin-top:14px;font-size:15px}.more .films{margin-top:10px}
 .films{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 12px;padding-bottom:4px}
 .film{font-size:13px;line-height:1.35;min-width:0}
@@ -561,9 +563,9 @@ async function refreshDiary(opening = false) {
 }
 // Letterboxd's logo, shape from Simple Icons (CC0). Only for links to Letterboxd.
 const LETTERBOXD_LOGO = '<svg viewBox="0 7 24 10" aria-hidden="true"><circle cx="12" cy="12" r="4.3" fill="#fff"/><path fill="#ff8000" d="M8.224 14.352a4.447 4.447 0 0 1-3.775 2.092C1.992 16.444 0 14.454 0 12s1.992-4.444 4.45-4.444c1.592 0 2.988.836 3.774 2.092-.427.682-.673 1.488-.673 2.352s.246 1.67.673 2.352z"/><path fill="#00e054" d="M15.101 12c0-.864.247-1.67.674-2.352-.786-1.256-2.183-2.092-3.775-2.092s-2.989.836-3.775 2.092c.427.682.674 1.488.674 2.352s-.247 1.67-.674 2.352c.786 1.256 2.183 2.092 3.775 2.092s2.989-.836 3.775-2.092A4.42 4.42 0 0 1 15.1 12z"/><path fill="#40bcf4" d="M19.551 7.556a4.447 4.447 0 0 0-3.775 2.092c.427.682.673 1.488.673 2.352s-.246 1.67-.673 2.352a4.447 4.447 0 0 0 3.775 2.092C22.008 16.444 24 14.454 24 12s-1.992-4.444-4.45-4.444z"/></svg>';
-function letterboxdLink(url, name) {
+function letterboxdLink(url, name, logoOnly = false) {
   const a = h('a', {className: 'lblink small', href: url, target: '_blank', rel: 'noopener', title: name + ' on Letterboxd', 'aria-label': name + ' on Letterboxd', innerHTML: LETTERBOXD_LOGO});
-  a.append(h('span', {}, name));
+  if (!logoOnly) a.append(h('span', {}, name));
   return a;
 }
 function renderProfile() {
@@ -873,14 +875,14 @@ const KINDS = ['Features', 'Shorts', 'Documentaries', 'TV movies', 'Miniseries']
 const kind = f => { const t = typesOf(f); return KIND[t.find(id => $(id).checked) || t[0]] || 'Features'; };
 function byKind(title, counted, uncounted) {
   const cards = a => h('div', {className: 'films'}, a.map(filmCard)), of = (a, k) => a.filter(f => kind(f) === k);
-  const fold = (k, a, note) => h('details', {className: 'more'}, h('summary', {}, `${k} (${a.length})`, note && h('span', {className: 'dim'}, note)), cards(a));
+  const fold = (k, a, unfolded, note) => h('details', {className: 'more', open: unfolded}, h('summary', {}, `${k} (${a.length})`, note && h('span', {className: 'dim'}, note)), cards(a));
   const folds = of(counted, 'Features').length; // with features to show, everything else starts folded
   const out = KINDS.flatMap(k => {
     const a = of(counted, k);
-    return !a.length ? [] : folds && k !== 'Features' ? [fold(k, a)] : [h('h4', {}, `${k} (${a.length})`), cards(a)];
+    return a.length ? [fold(k, a, !folds || k === 'Features')] : [];
   }).concat(KINDS.flatMap(k => {
     const a = of(uncounted, k);
-    return a.length ? [fold(k, a, ', not in your percentage')] : [];
+    return a.length ? [fold(k, a, false, ', not in your percentage')] : [];
   }));
   return out.length ? [h('h3', {}, title), ...out] : [];
 }
@@ -893,17 +895,17 @@ function dirRow(s, prefix) {
   const fill = () => {
     if (box.childElementCount) return;
     const group = (t, a) => a.length ? [h('h3', {}, `${t} (${a.length})`), h('div', {className: 'films'}, a.map(filmCard))] : [];
-    const url = letterboxdUrl(d);
-    if (url) box.append(letterboxdLink(url, d.name));
     box.append(...byKind('Left to watch', left, uncounted), ...byKind('Seen', have, uncountedSeen), ...group('Lost films, not counted', d.films.filter(f => isLost(d, f)).sort((a, b) => a.date < b.date ? -1 : 1)));
     if (!box.querySelector('.films')) box.append(h('p', {className: 'dim', style: 'margin-top:12px'}, 'No films by this director match your filters.'));
   };
   if (open.has(id)) fill();
-  const btn = h('button', {'aria-expanded': String(open.has(id)), onclick: () => {
+  const count = `${have.length} of ${n} ${counted.some(f => f.series) ? 'titles' : n === 1 ? 'film' : 'films'}`, url = letterboxdUrl(d);
+  const btn = h('button', {className: 'name', 'aria-label': `${d.name}, ${count}, ${pctText(s)}`, 'aria-expanded': String(open.has(id)), onclick: () => {
     open.has(id) ? open.delete(id) : open.add(id);
     fill(); box.hidden = !open.has(id); btn.setAttribute('aria-expanded', String(!box.hidden));
-  }}, face(d), h('div', {}, h('div', {className: 'name'}, d.name), h('div', {className: 'dim small'}, `${have.length} of ${n} ${counted.some(f => f.series) ? 'titles' : n === 1 ? 'film' : 'films'}`), ticks), h('div', {className: 'pct'}, pctText(s)));
-  return h('div', {className: 'dir'}, btn, box);
+  }}, d.name);
+  const line = h('div', {className: 'line'}, face(d), h('div', {}, h('div', {className: 'nameline'}, btn, url && letterboxdLink(url, d.name, true)), h('div', {className: 'dim small'}, count), ticks), h('div', {className: 'pct'}, pctText(s)));
+  return h('div', {className: 'dir'}, line, box);
 }
 
 let looked = null;
