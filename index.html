@@ -121,15 +121,15 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
     <p class="small">A view-only link to your directors, the films you've seen and your Letterboxd username. Friends can't change anything, and it keeps up with your list.</p>
     <button id="viewstart">Create a view-only link</button>
     <div id="viewon" hidden>
-      <div class="row"><input id="viewlink" class="grow" type="text" readonly aria-label="Your view-only link"><button id="viewsend">Share</button></div>
+      <button id="viewsend">Copy view-only link</button>
       <p class="small" style="margin-top:10px"><button id="viewstop" class="link">Turn off this link</button></p>
     </div>
     <p id="viewmsg" class="small" role="status"></p>
     <h2>Invite friends to make their own</h2>
-    <button id="sitesend">Share the site</button>
+    <button id="sitesend">Copy site link</button>
     <h2>Open my list on my other devices</h2>
     <p class="small">This is your private link, so only send it to yourself. Anyone who has it can change your films.</p>
-    <button id="mysend">Share my private link</button><button id="mysave">Save online to get one</button>
+    <button id="mysend">Copy private link</button><button id="mysave">Save online to get one</button>
   </div>
   <div id="settings" class="panel" hidden>
     <h2>Letterboxd</h2>
@@ -142,8 +142,8 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
         <button id="savestart">Save online and get my link</button>
       </div>
       <div id="saveon">
-        <p class="small">This is your private link. Keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</p>
-        <div class="row"><input id="savelink" class="grow" type="text" readonly aria-label="Your private link"><button id="savecopy">Copy link</button></div>
+        <p class="small">Copy your private link and keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</p>
+        <button id="savecopy">Copy private link</button>
         <p class="small" style="margin-top:12px"><button id="savedelete" class="link">Delete my online copy</button></p>
       </div>
       <p id="savemsg" class="small" role="status"></p>
@@ -587,7 +587,6 @@ function renderSaving() {
   $('mysend').hidden = !save; $('mysave').hidden = !!save;
   $('saving').firstElementChild.textContent = !save ? 'Save online' : saveBad ? 'Not saved online' : 'Saved online';
   $('saveoff').hidden = !!save; $('saveon').hidden = !save;
-  $('savelink').value = save ? location.href.split('#')[0] + '#list=' + save.secret : '';
   $('savemsg').className = saveBad ? 'small warn' : 'small'; $('savemsg').textContent = saveNote;
   $('savewarn').hidden = demo || !saveBad || !$('settings').hidden; $('savewarn').firstElementChild.textContent = saveNote;
 }
@@ -597,12 +596,6 @@ $('savestart').onclick = async e => {
   await sync();
   if (!mem.kv.get('save')?.version) { put('kv', 'save', null); saveNote = saveNote.replace(', so changes are only in this browser for now', ''); renderSaving(); }
   b.disabled = false;
-};
-$('savelink').onfocus = e => e.target.select();
-$('savecopy').onclick = async e => {
-  const b = e.target;
-  try { await navigator.clipboard.writeText($('savelink').value); b.textContent = 'Copied'; } catch { $('savelink').select(); b.textContent = 'Select and copy it'; }
-  setTimeout(() => b.textContent = 'Copy link', 2000);
 };
 $('savedelete').onclick = () => {
   if (!confirm("Delete your online copy? Your private link will stop working. Your films will stay in this browser.")) return;
@@ -650,27 +643,25 @@ const publish = () => inLine(async () => {
   renderShare();
 });
 const siteUrl = () => location.href.split('#')[0];
+const viewUrl = () => siteUrl() + '#view=' + mem.kv.get('share').secret;
+const privateUrl = () => siteUrl() + '#list=' + mem.kv.get('save').secret;
 function renderShare() {
   const share = mem.kv.get('share');
   $('viewstart').hidden = !!share; $('viewon').hidden = !share;
-  $('viewlink').value = share ? siteUrl() + '#view=' + share.secret : '';
   $('viewmsg').className = viewBad ? 'small warn' : 'small'; $('viewmsg').textContent = viewNote;
 }
-// Phones and some computers have a share menu. Otherwise copy the link.
-async function sendLink(button, url, title) {
-  if (navigator.share) try { await navigator.share({title, url}); return; } catch (e) { if (e.name === 'AbortError') return; }
+async function copyLink(button, url) {
   const label = button.textContent;
-  try { await navigator.clipboard.writeText(url); button.textContent = 'Link copied'; } catch { prompt('Copy this link:', url); return; }
-  button.disabled = true;
+  try { await navigator.clipboard.writeText(url); } catch { prompt('Copy this link:', url); return; }
+  button.textContent = 'Link copied'; button.disabled = true;
   setTimeout(() => { button.textContent = label; button.disabled = false; }, 2000);
 }
-$('viewsend').onclick = e => sendLink(e.target, $('viewlink').value, username() ? `${username()}'s directors` : 'My directors');
-$('sitesend').onclick = e => sendLink(e.target, siteUrl(), 'Director Tracker');
-$('mysend').onclick = e => sendLink(e.target, $('savelink').value, 'My private Director Tracker link');
+$('viewsend').onclick = e => copyLink(e.target, viewUrl());
+$('sitesend').onclick = e => copyLink(e.target, siteUrl());
+$('mysend').onclick = $('savecopy').onclick = e => copyLink(e.target, privateUrl());
 $('hintsave').onclick = () => { panel('settings', true); renderSaving(); $('savestart').click(); };
 $('hintclose').onclick = () => { put('kv', 'hintOff', true); renderSaving(); };
 $('mysave').onclick = () => { panel('settings', true); renderSaving(); $('savestart').focus(); };
-$('viewlink').onfocus = e => e.target.select();
 $('viewstart').onclick = async e => {
   const b = e.target; b.disabled = true; viewBad = false; $('viewmsg').textContent = 'Creating…';
   put('kv', 'share', {secret: randomText(), token: randomText()}); put('kv', 'shareAt', Date.now());
