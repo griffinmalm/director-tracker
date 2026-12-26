@@ -815,7 +815,7 @@ const kind = f => { const t = typesOf(f); return KIND[t.find(id => $(id).checked
 function byKind(title, counted, uncounted) {
   const cards = a => h('div', {className: 'films'}, a.map(filmCard)), of = (a, k) => a.filter(f => kind(f) === k);
   const fold = (k, a, note) => h('details', {className: 'more'}, h('summary', {}, `${k} (${a.length})`, note && h('span', {className: 'dim'}, note)), cards(a));
-  const folds = $('view').value === 'list' && of(counted, 'Features').length; // the list keeps everything but features folded
+  const folds = of(counted, 'Features').length; // with features to show, everything else starts folded
   const out = KINDS.flatMap(k => {
     const a = of(counted, k);
     return !a.length ? [] : folds && k !== 'Features' ? [fold(k, a)] : [h('h4', {}, `${k} (${a.length})`), cards(a)];
