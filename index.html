@@ -462,6 +462,32 @@ async function addDiary() {
   films = films.concat(added);
   diaryNote = `${user}'s diary: ${added.length ? added.length + ' added since your export.' : 'nothing newer than your export.'}${stale}`;
 }
+// The first version didn't record which matches were made by hand, so all of its matches were saved as corrections, dated 0.
+// Look those up again and keep only the ones that differ from today's automatic match. They're dated 1, so any real correction wins.
+const unsettled = x => x?.at === 0 && x.rec?.status === 'ok';
+async function settleOldFixes(tick) {
+  const old = films.filter(f => unsettled(myFixes()[f.key])), done = {};
+  if (!old.length) return 0;
+  const settle = (f, now) => {
+    const was = myFixes()[f.key]?.rec, same = now && now.id === was?.id;
+    if (!was) return; // changed on another device meanwhile
+    if (now && (f.movie || f.tv || (same && now.status === 'ok'))) { // Letterboxd's own number beats an old match
+      done[f.key] = {rec: null, at: 1};
+      put('match', f.key, {...now, v: MATCH_VERSION, exact: f.movie || f.tv});
+    } else done[f.key] = {rec: same ? {...was, v: MATCH_VERSION} : was, at: 1};
+  };
+  const ask = old.filter(f => {
+    const x = !f.movie && !f.tv && findExtra(f);
+    if (x) settle(f, {...x, year: yr(x.date), status: 'ok'});
+    return !x;
+  });
+  const missed = await askAll('/films', ask.map(f => ({f, ask: toAsk(f)})), 100, (x, rec) => settle(x.f, rec), tick);
+  const all = {...myFixes()};
+  for (const [k, x] of Object.entries(done)) if (unsettled(all[k])) all[k] = x;
+  put('kv', 'fixes', all);
+  sync();
+  return missed;
+}
 // Quiet: keep the list on screen while it loads, instead of the progress screen.
 async function run(quiet = false) {
   if (demo) restoreFilters();
@@ -473,6 +499,7 @@ async function run(quiet = false) {
   const step = (label) => (n, t) => { $('worklabel').textContent = `${label}: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = t ? n / t : 1; };
   try {
     try { await loadEpisodes(); } catch (e) { failed++; }
+    await settleOldFixes((n, t) => { $('worklabel').textContent = `Checking earlier matches: ${n.toLocaleString()} of ${t.toLocaleString()}`; $('bar').value = t ? n / t : 1; }); // any missed are tried again next time
     const todo = films.filter(f => {
       if (myFixes()[f.key]?.rec) return false;
       const m = mem.match.get(f.key);
@@ -885,7 +912,7 @@ async function copyText(button, text) {
   setTimeout(() => { button.textContent = label; }, 2000);
 }
 function renderMine() {
-  const list = demo ? [] : films.map(f => ({f, x: myFixes()[f.key]})).filter(c => c.x?.rec).sort((a, b) => b.x.at - a.x.at);
+  const list = demo ? [] : films.map(f => ({f, x: myFixes()[f.key]})).filter(c => c.x?.rec && !unsettled(c.x)).sort((a, b) => b.x.at - a.x.at);
   // Only a confirmed match carries the automatic match's version number.
   const what = ({status, title, year, directors, v}) => status === 'ignored' ? 'Ignored' : `${v ? 'Confirmed as' : 'Changed to'} ${title} (${year}), ${directors.map(d => d.name).join(', ') || 'no director listed'}`;
   $('mine').hidden = !list.length;
