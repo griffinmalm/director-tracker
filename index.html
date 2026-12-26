@@ -38,13 +38,13 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 .panel h2{font-size:16px;margin:0 0 6px}.panel p{margin:0 0 10px}.panel p:last-child{margin-bottom:0}.panel p:empty{display:none}
 .linkrow{display:flex;align-items:center;justify-content:space-between;gap:16px}.linkrow+.linkrow{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.linkrow+p{margin-top:12px}
 .linkrow strong,.linkrow span{display:block}.linkrow span{font-size:14px;color:var(--dim)}
-#profilebar{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;min-height:36px;margin-bottom:6px}#profilebar[hidden]{display:none}
+#profilebar{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;min-height:36px;margin-bottom:6px}#profilebar[hidden],#profilebar:has(#profile:empty){display:none}
 #refresh{border:0;background:none;padding:8px;color:var(--on)}#refresh svg{width:18px;height:18px}#refresh:disabled svg{animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#refresh:disabled svg{animation:none}}
 .copy{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--on)}button svg,#sortbox svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .copy .tick,.copy.done .chain{display:none}.copy.done .tick{display:inline}.copy.done{background:var(--on);border-color:var(--on);color:var(--btn)}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
 #lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
 #toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-#toolbar h2{margin:0;flex:1 1 0;min-width:0;overflow-wrap:anywhere}#toolbar button,#toolbar select,.switch button{font-size:15px;padding:6px 10px;min-height:36px}#sortbox{position:relative;border:1px solid var(--line);border-radius:6px;padding:7px 10px}#sortbox:hover{border-color:var(--on)}#sortbox:focus-within{outline:2px solid var(--on);outline-offset:2px}
+#listtitle{flex:1 1 0;min-width:0;overflow-wrap:anywhere}#toolbar h2{margin:0}#counting{display:block}#counting:empty{display:none}#toolbar button,#toolbar select,.switch button{font-size:15px;padding:6px 10px;min-height:36px}#sortbox{position:relative;border:1px solid var(--line);border-radius:6px;padding:7px 10px}#sortbox:hover{border-color:var(--on)}#sortbox:focus-within{outline:2px solid var(--on);outline-offset:2px}
 #toolbar #sort{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}/* the real menu, invisible on top of the icon */
 #filterbtn{display:flex;align-items:center;gap:6px}#filterbtn span:empty{display:none}
 .switch{display:flex;flex-basis:100%}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
@@ -156,17 +156,17 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <div id="results" aria-live="polite"></div>
 
   <div id="toolbar">
-    <h2 id="listhead">Your directors</h2>
+    <div id="listtitle"><h2 id="listhead">Your directors</h2><span id="counting" class="small dim"></span></div>
     <div id="sortbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M21 8l-4-4-4 4"/></svg><select id="sort" aria-label="Sort by"><option value="seen">Most seen</option><option value="pct">Highest %</option><option value="left">Fewest left</option></select></div>
     <button id="filterbtn" aria-expanded="false" aria-controls="filters" aria-label="Filters" title="Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg><span></span></button>
   </div>
   <div id="filters" class="panel" hidden>
     <fieldset><legend>What counts</legend>
-      <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="true">Everything</button><button id="onlyfeatures" aria-pressed="false">Features only</button></div>
-      <label><input id="shorts" type="checkbox" checked> Shorts</label>
-      <label><input id="docs" type="checkbox" checked> Documentaries</label>
-      <label><input id="tv" type="checkbox" checked> TV movies</label>
-      <label><input id="mini" type="checkbox" checked> Miniseries</label>
+      <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="false">Everything</button><button id="onlyfeatures" aria-pressed="true">Features only</button></div>
+      <label><input id="shorts" type="checkbox"> Shorts</label>
+      <label><input id="docs" type="checkbox"> Documentaries</label>
+      <label><input id="tv" type="checkbox"> TV movies</label>
+      <label><input id="mini" type="checkbox"> Miniseries</label>
     </fieldset>
     <fieldset><legend>Directors</legend>
       <label>At least <input id="min" type="number" min="1" max="50" value="3"> films made</label>
@@ -814,12 +814,14 @@ const KINDS = ['Features', 'Shorts', 'Documentaries', 'TV movies', 'Miniseries']
 const kind = f => { const t = typesOf(f); return KIND[t.find(id => $(id).checked) || t[0]] || 'Features'; };
 function byKind(title, counted, uncounted) {
   const cards = a => h('div', {className: 'films'}, a.map(filmCard)), of = (a, k) => a.filter(f => kind(f) === k);
+  const fold = (k, a, note) => h('details', {className: 'more'}, h('summary', {}, `${k} (${a.length})`, note && h('span', {className: 'dim'}, note)), cards(a));
+  const folds = $('view').value === 'list' && of(counted, 'Features').length; // the list keeps everything but features folded
   const out = KINDS.flatMap(k => {
     const a = of(counted, k);
-    return a.length ? [h('h4', {}, `${k} (${a.length})`), cards(a)] : [];
+    return !a.length ? [] : folds && k !== 'Features' ? [fold(k, a)] : [h('h4', {}, `${k} (${a.length})`), cards(a)];
   }).concat(KINDS.flatMap(k => {
     const a = of(uncounted, k);
-    return a.length ? [h('details', {className: 'more'}, h('summary', {}, `${k} (${a.length})`, h('span', {className: 'dim'}, ', not in your percentage')), cards(a))] : [];
+    return a.length ? [fold(k, a, ', not in your percentage')] : [];
   }));
   return out.length ? [h('h3', {}, title), ...out] : [];
 }
@@ -870,7 +872,8 @@ function render() {
   const types = TYPE_BOXES.filter(id => $(id).checked).length;
   $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
   $('onlyfeatures').setAttribute('aria-pressed', String(!types));
-  const active = (types < TYPE_BOXES.length) + (min !== 3) + hideDone;
+  $('counting').textContent = types ? '' : 'Features only';
+  const active = (types > 0) + (min !== 3) + hideDone;
   $('sort').title = 'Sort by: ' + $('sort').selectedOptions[0].text;
   $('filterbtn').lastElementChild.textContent = active || '';
   $('filterbtn').ariaLabel = $('filterbtn').title = active ? `Filters (${active})` : 'Filters';
@@ -988,7 +991,7 @@ function filtersChanged() {
   shown = 50; render();
 }
 function restoreFilters(f = mem.kv.get('filters')) {
-  f = f && Array.isArray(f.count) ? f : {sort: 'seen', min: '3', hideDone: false, count: TYPE_BOXES};
+  f = f && Array.isArray(f.count) ? f : {sort: 'seen', min: '3', hideDone: false, count: []};
   $('sort').value = f.sort; $('min').value = f.min || '3'; $('hidedone').checked = f.hideDone; $('view').value = f.view || 'posters';
   for (const id of TYPE_BOXES) $(id).checked = f.count.includes(id);
 }
