@@ -42,7 +42,7 @@ input[type=text],input[type=password],input[type=search],input[type=number],sele
 .copy .tick,.copy.done .chain{display:none}.copy.done .tick{display:inline}.copy.done{background:var(--on);border-color:var(--on);color:var(--btn)}#saving{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}#saving p{margin:8px 0}
 #lookup{display:flex;gap:8px;margin-top:20px}#lookup input{flex:1;min-width:0}
 #toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:28px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-#toolbar h2{margin:0;flex:1 0 180px}#toolbar button,#toolbar select{font-size:15px;padding:6px 10px}
+#toolbar h2{margin:0;flex:1 0 180px}#toolbar button,#toolbar select{font-size:15px;padding:6px 10px;min-height:36px}#filterbtn{display:flex;align-items:center;gap:6px}#filterbtn span:empty{display:none}
 .switch{display:flex}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
 .switch [aria-pressed=true]{background:var(--on);border-color:var(--on);color:var(--btn)}
 [aria-expanded=true]:is(#setbtn,#sharebtn,#filterbtn){border-color:var(--on);color:var(--on)}
@@ -156,7 +156,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
     <h2 id="listhead">Your directors</h2>
     <select id="sort" aria-label="Sort by"><option value="seen">Most seen</option><option value="pct">Highest %</option><option value="left">Fewest left</option></select>
     <div class="switch" role="group" aria-label="What counts"><button id="everything" aria-pressed="true">Everything</button><button id="onlyfeatures" aria-pressed="false">Features only</button></div>
-    <button id="filterbtn" aria-expanded="false" aria-controls="filters">Filters</button>
+    <button id="filterbtn" aria-expanded="false" aria-controls="filters" aria-label="Filters" title="Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg><span></span></button>
   </div>
   <div id="filters" class="panel" hidden>
     <fieldset><legend>Count, along with features</legend>
@@ -861,7 +861,8 @@ function render() {
   $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
   $('onlyfeatures').setAttribute('aria-pressed', String(!types));
   const active = (types > 0 && types < TYPE_BOXES.length) + (min !== 3) + hideDone;
-  $('filterbtn').textContent = active ? `Filters (${active})` : 'Filters';
+  $('filterbtn').lastElementChild.textContent = active || '';
+  $('filterbtn').ariaLabel = $('filterbtn').title = active ? `Filters (${active})` : 'Filters';
   renderFixes(); renderSaving(); renderShare();
 }
 function renderFixes() {
