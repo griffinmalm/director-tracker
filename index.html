@@ -928,16 +928,14 @@ function renderMine() {
 }
 function renderFixes() {
   renderMine();
-  // An undone correction stays here until it's settled again, even if the automatic match is a sure one.
-  const undone = x => x && !x.rec && x.at > 1;
-  const bad = demo ? [] : films.filter(f => ['none', 'check', 'guess'].includes(mem.match.get(f.key)?.status) || undone(myFixes()[f.key]));
+  const bad = demo ? [] : films.filter(f => ['none', 'check', 'guess'].includes(mem.match.get(f.key)?.status));
   $('fixes').hidden = !bad.length;
   $('fixes').firstElementChild.textContent = `${bad.length} ${bad.length === 1 ? 'film needs' : 'films need'} checking`;
   $('fixes').lastElementChild.replaceChildren(
-    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one, or you undid your correction. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Links to series work too. Ignore anything you don't want counted."),
+    h('p', {className: 'small', style: 'margin-top:10px'}, "These had no match or an uncertain one. To correct one, paste its TMDB link. There's a TMDB link near the bottom of each film's Letterboxd page. Links to series work too. Ignore anything you don't want counted."),
     h('p', {}, h('button', {onclick: e => copyText(e.target, bad.map(f => `${f.name} (${f.year || 'no year'})`).join('\n'))}, 'Copy this list')),
     ...bad.map(f => {
-      const m = mem.match.get(f.key) || {}, msg = h('div', {className: 'small warn', role: 'status'});
+      const m = mem.match.get(f.key), msg = h('div', {className: 'small warn', role: 'status'});
       const inp = h('input', {type: 'text', className: 'grow', placeholder: 'themoviedb.org/movie/...', 'aria-label': 'TMDB link for ' + f.name});
       const save = async rec => { put('match', f.key, rec); put('kv', 'fixes', {...myFixes(), [f.key]: {rec, at: Date.now()}}); sync(); for (const d of rec.directors) await loadDirector(d.id); render(); publish(); };
       const title = /^https:\/\/(boxd\.it|letterboxd\.com)\//.test(f.uri) ? h('a', {href: f.uri, target: '_blank', rel: 'noopener'}, f.name) : f.name;
