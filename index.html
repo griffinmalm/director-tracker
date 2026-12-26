@@ -909,6 +909,19 @@ function dirRow(s, prefix) {
 }
 
 let looked = null;
+// Written with the family name first.
+const FAMILY_FIRST = new Set(['Bong Joon Ho', 'Park Chan-wook', 'Lee Chang-dong', 'Hong Sang-soo', 'Kim Ki-duk', 'Kim Jee-woon', 'Kim Ki-young', 'Na Hong-jin', 'Yeon Sang-ho', 'Im Kwon-taek', 'Lee Sung Jin', 'Hwang Dong-hyuk',
+  'Wong Kar-wai', 'Hou Hsiao-hsien', 'Tsai Ming-liang', 'Zhang Yimou', 'Chen Kaige', 'Jia Zhangke', 'Tsui Hark', 'Lou Ye', 'Bi Gan', 'Diao Yinan', 'Wang Bing', 'Wang Xiaoshuai', 'Feng Xiaogang', 'Tian Zhuangzhuang', 'Hu Bo'].map(norm));
+const lastNames = new Map();
+function lastName(name) {
+  if (!lastNames.has(name)) {
+    const plain = name.trim().replace(/,? (jr|sr|ii|iii|iv)\.?$/i, '');
+    lastNames.set(name, FAMILY_FIRST.has(norm(name)) ? name : (plain.match(/ ((?:(?:de|del|della|di|da|du|la|le|van|von|der|den|ter|ten|st\.) )*\S+)$/i) || [, plain])[1]);
+  }
+  return lastNames.get(name);
+}
+const alphabetical = new Intl.Collator('en', {sensitivity: 'base', ignorePunctuation: true});
+const byLastName = (a, b) => alphabetical.compare(lastName(a), lastName(b)) || alphabetical.compare(a, b);
 function renderNotes() {
   $('diarybox').textContent = demo ? '' : `${films.length.toLocaleString()} ${films.length === 1 ? 'film' : 'films'} watched. ${diaryNote}`;
   $('notice').textContent = demo || !failed ? '' : trouble ? `Stopped early, so some results are missing. ${trouble}` : `${failed} lookups failed, so some results are missing or incomplete.`;
@@ -923,7 +936,7 @@ function render() {
   $('hidelabel').textContent = `Hide completed (${done})`;
   if (hideDone) all = all.filter(s => s.pct < 1);
   const by = {pct: (a, b) => b.pct - a.pct || b.counted.length - a.counted.length, seen: (a, b) => b.have.length - a.have.length || b.pct - a.pct, left: (a, b) => a.left.length - b.left.length || b.counted.length - a.counted.length}[$('sort').value];
-  all.sort((a, b) => by(a, b) || a.d.name.localeCompare(b.d.name));
+  all.sort((a, b) => by(a, b) || byLastName(a.d.name, b.d.name));
   $('list').replaceChildren(...(all.length ? all.slice(0, shown).map(s => dirRow(s, 'r')) : [h('p', {className: 'dim', style: 'margin-top:16px'}, hideDone && done ? "You've completed every director that matches these filters." : 'No directors match these filters.')]));
   $('more').hidden = all.length <= shown;
   if (looked) $('results').replaceChildren(dirRow(score(looked, seen), 'q'));
@@ -933,7 +946,7 @@ function render() {
   $('sampleonly').firstElementChild.textContent = name ? `You're looking at ${viewOf ? name : "a friend's"} list.` : 'This is sample data.';
   renderProfile();
   $('leave').textContent = exported.length ? 'Back to my films' : 'Create my own list';
-  $('listhead').textContent = name ? name + ' directors' : 'Your directors';
+  $('listhead').textContent = `${name ? name + ' directors' : 'Your directors'} (${all.length.toLocaleString()})`;
   $('app').classList.toggle('aslist', $('view').value === 'list');
   const types = TYPE_BOXES.filter(id => $(id).checked).length;
   $('everything').setAttribute('aria-pressed', String(types === TYPE_BOXES.length)); // with a mix, neither is on
