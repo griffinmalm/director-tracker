@@ -125,7 +125,6 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
   <div id="sharing" class="panel" hidden>
     <div class="linkrow"><div><strong>My list</strong><span>Friends can look, but not change it. Shows your films and Letterboxd username. <button id="viewstop" class="link" hidden>Turn off</button></span></div><button id="viewsend" class="copy" aria-label="Copy view-only link to my list" title="Copy view-only link to my list"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
     <div class="linkrow"><div><strong>Director Tracker</strong><span>Friends can make their own list.</span></div><button id="sitesend" class="copy" aria-label="Copy link to the site" title="Copy link to the site"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
-    <div class="linkrow"><div><strong>My private link</strong><span>For your other devices. Anyone who has it can change your films.</span></div><button id="mysend" class="copy" aria-label="Copy my private link" title="Copy my private link"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
     <p id="viewmsg" class="small" role="status"></p>
   </div>
   <div id="settings" class="panel" hidden>
@@ -139,7 +138,7 @@ footer{margin-top:48px;border-top:1px solid var(--line);padding-top:14px}
         <button id="savestart">Save online and get my link</button>
       </div>
       <div id="saveon">
-        <div class="linkrow"><div><strong>My private link</strong><span>Keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</span></div><button id="savecopy" class="copy" aria-label="Copy my private link" title="Copy my private link"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
+        <div class="linkrow"><div><strong>My private link</strong><span>Opens your list on your other devices. Keep it somewhere safe, like an email to yourself: it can't be recovered if you lose it. Anyone who has it can see and change your films.</span></div><button id="savecopy" class="copy" aria-label="Copy my private link" title="Copy my private link"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="chain" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path class="tick" d="M20 6 9 17l-5-5"/></svg></button></div>
         <p class="small" style="margin-top:12px"><button id="savedelete" class="link">Delete my online copy</button></p>
       </div>
       <p id="savemsg" class="small" role="status"></p>
@@ -585,17 +584,15 @@ function renderSaving() {
   $('savemsg').className = saveBad ? 'small warn' : 'small'; $('savemsg').textContent = saveNote;
   $('savewarn').hidden = demo || !saveBad || !$('settings').hidden; $('savewarn').firstElementChild.textContent = saveNote;
 }
-// Making the link is instant, so it can be copied before the saving is done.
-const newSave = () => put('kv', 'save', {secret: randomText(), version: 0});
-async function finishSaving() {
+async function startSaving() {
+  put('kv', 'save', {secret: randomText(), version: 0});
   await sync();
-  if (mem.kv.get('save')?.version) return true;
+  if (mem.kv.get('save')?.version) return;
   put('kv', 'save', null); saveNote = saveNote.replace(', so changes are only in this browser for now', ''); renderSaving();
-  return false;
 }
 $('savestart').onclick = async e => {
   const b = e.target; b.disabled = true; $('savemsg').textContent = 'Saving…';
-  newSave(); await finishSaving();
+  await startSaving();
   b.disabled = false;
 };
 $('savedelete').onclick = () => {
@@ -659,7 +656,7 @@ async function copyLink(button, url) {
 function shareMessage(text, bad = false) { viewNote = text; viewBad = bad; renderShare(); }
 $('sitesend').onclick = async e => { await copyLink(e.currentTarget, siteUrl()); shareMessage('Link copied.'); };
 $('savecopy').onclick = e => copyLink(e.currentTarget, privateUrl());
-// The first tap on either of these also creates the link.
+// The first tap also creates the link.
 $('viewsend').onclick = async e => {
   const b = e.currentTarget, isNew = !mem.kv.get('share');
   if (isNew && trouble) return shareMessage('Your list is only partly loaded. Refresh the page, then try again.', true);
@@ -671,18 +668,6 @@ $('viewsend').onclick = async e => {
     await publish();
     if (viewBad) { put('kv', 'share', null); shareMessage(`${viewNote} The link you copied won't work, so try again.`, true); }
     else { sync(); shareMessage('Link copied. Friends can open it now.'); }
-  } else shareMessage('Link copied.');
-  b.disabled = false;
-};
-$('mysend').onclick = async e => {
-  const b = e.currentTarget, isNew = !mem.kv.get('save');
-  if (isNew) newSave();
-  b.disabled = true;
-  await copyLink(b, privateUrl());
-  if (isNew) {
-    shareMessage('Link copied. Saving your list…');
-    if (await finishSaving()) shareMessage('Link copied. Your list is saved online, and the link opens it on any device.');
-    else shareMessage(`${saveNote} The link you copied won't work, so try again.`, true);
   } else shareMessage('Link copied.');
   b.disabled = false;
 };
